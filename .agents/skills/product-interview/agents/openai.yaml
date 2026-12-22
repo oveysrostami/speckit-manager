@@ -1,0 +1,4 @@
+interface:
+  display_name: "Product Interview"
+  short_description: "Turn a raw idea into a reviewed Spec Kit product definition"
+  default_prompt: "Use $product-interview to explore my idea, interview me and define the features and module boundaries before Specify."

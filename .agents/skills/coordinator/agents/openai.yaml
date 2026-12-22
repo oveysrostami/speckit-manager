@@ -1,0 +1,4 @@
+interface:
+  display_name: "Coordinator"
+  short_description: "Coordinate Spec Kit ideas, features and bugs across repos"
+  default_prompt: "Use $coordinator to manage this request in the relevant project chats."

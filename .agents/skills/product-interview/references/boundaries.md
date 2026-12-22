@@ -1,0 +1,10 @@
+# Decide where responsibility belongs
+
+1. Map the existing system. Separate implemented, specified and proposed behavior. For a greenfield idea write down assumptions. Define terms that differ across teams, including owner versus operator.
+2. List responsibilities by business verb. For each, identify who decides, who owns the authoritative state, who may change it, who observes the result, and who resolves failure. Record logical responsibility and current repository separately.
+3. Compare a single cohesive module with one or more viable splits. Favor cohesion for shared invariants, the same lifecycle and decisions that must succeed together. Consider separation for independent policy changes, a distinct source of truth, independent consumers, or different lifecycle and recovery. Include the extra coordination and ambiguous outcomes a split introduces.
+4. Offer a recommendation tied to the user's scenario, costs and the smallest useful release. Ask which business behavior should hold when the alternatives differ. If no split is justified, record why and what would justify revisiting it. Never assume one module means one repository, process, service or team.
+5. For each interaction record the owner, consumer, business promise, allowed states, timing, duplicate behavior, what each side observes after uncertainty, and who can retry, reverse or reconcile. Record the path and version of existing agreements. Keep technical payloads and transport design for Plan.
+6. Simulate a failure across owners. Look for an unowned decision, two writers for the same fact, an impossible transition, or circular responsibility. Update feature definitions, affected rules and decision history.
+
+Example only. A campaign might decide eligibility, a ledger might record a grant, and a storefront might display it. Ask who decides eligibility after a return and what happens if a grant was recorded but its response was lost. This exposes ownership even if all three responsibilities ship in one project. Present alternatives and get a decision on the boundary before treating it as settled.

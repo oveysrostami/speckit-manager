@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "speckit-manager"
+dynamic = ["version"]
+description = "Coordinate Spec Kit across a product repository and code projects in Codex"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["specify-cli==1.4.8"]
+
+[project.urls]
+Repository = "https://github.com/oveysrostami/speckit-manager"
+
+[project.scripts]
+speckit-manager = "speckit_manager.cli:cli"
+
+[tool.hatch.version]
+path = "install.py"
+
+[tool.hatch.build.targets.wheel]
+only-include = [".agents/skills/coordinator", ".agents/skills/product-interview"]
+
+[tool.hatch.build.targets.wheel.sources]
+".agents/skills" = "speckit_manager/.agents/skills"
+
+[tool.hatch.build.targets.wheel.force-include]
+"install.py" = "speckit_manager/cli.py"
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+  "install.py", "pyproject.toml", "README.md", "README.fa.md", "LICENSE",
+  ".agents/skills/coordinator", ".agents/skills/product-interview", "tests", "examples",
+]

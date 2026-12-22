@@ -1,0 +1,13 @@
+/work/
+__pycache__/
+*.pyc
+.DS_Store
+# Local bootstrap of upstream assets in this manager checkout only.
+/.agents/skills/speckit-*/
+/.specify/
+/speckit-manager.json
+/.venv/
+/dist/
+/build/
+*.egg-info/
+.env

@@ -1,0 +1,120 @@
+# SpecKit Manager
+
+[راهنمای فارسی](README.fa.md) · [Installation](#install) · [Your first review](#review-each-projects-constitution) · [MIT](LICENSE)
+
+Use one Codex chat to turn an idea into a product definition, review each project's development rules, and coordinate delivery across repositories.
+
+The **product repository** holds your interview, decisions and approval. The **code projects** keep their own Spec Kit constitutions, specs, plans, tasks and bug reports. You can start with just the product repo.
+
+SpecKit Manager is an independent set of Codex skills and an installer built on [GitHub Spec Kit](https://github.com/github/spec-kit).
+
+## Install
+
+You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.11+ and Codex. The packaged command brings [Specify CLI](https://github.github.io/spec-kit/installation.html) 1.4.8 into its isolated tool environment. Initial setup needs network access. The examples below use a POSIX shell.
+
+```bash
+uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.1.0
+speckit-manager --version
+```
+
+If the command is missing from your shell, run `uv tool update-shell` and open a new terminal.
+
+### Connect your repositories
+
+Run these commands from the parent directory of your projects. Replace `frontend` and `backend` with existing directories. Create a Git repo for product documents only if you do not already have one.
+
+```bash
+git init product
+speckit-manager --product ./product ./frontend ./backend
+speckit-manager --product ./product ./frontend ./backend --apply
+```
+
+The first manager command previews file changes. Only `--apply` writes to the selected repositories. The product path must be a dedicated Git root. It cannot overlap a code project or share its Git worktree history. Code project directory names must be distinct.
+
+For product discovery before development, start with `speckit-manager --product ./product --apply`. Add projects later with the same `--product` and their paths. Omitting an existing project keeps its mapping.
+
+| Location | Fresh installation | Work kept here |
+| --- | --- | --- |
+| `product/` | Spec Kit, Idea Assessment, Coordinator, Product Interview | `speckit-manager.json` and `.specify/assessments/<idea>/` |
+| Each code project | Spec Kit and the bug extension | `.specify/memory/constitution.md`, `specs/` and `.specify/bugs/` |
+
+### Review each project's constitution
+
+Open the **product repo** in a new Codex chat and enter
+
+```text
+$coordinator init
+```
+
+Coordinator checks each connected project's current rules, architecture decisions, CI, code and tests. It presents proposed principles with evidence and the exact changes for your review. It can inspect local projects without creating other chats.
+
+Approve all proposals or respond per project, for example
+
+```text
+Approve frontend. For backend, limit the contract-test rule to public APIs and show me the revision.
+```
+
+The local `$speckit-constitution` workflow updates only approved projects. A changed draft, source document or cited evidence requires another review. Repeating `init` leaves unchanged constitutions and version numbers intact.
+
+### Explore an idea
+
+```text
+$coordinator idea
+I want a wallet. Help me decide whether rewards belong in the same module.
+```
+
+The interview combines the five [Idea Assessment](https://github.github.io/spec-kit/reference/agentic-assessment.html) steps with feature discovery and module boundary decisions. The resulting `product-definition.md` records the original questions and answers, business rules, exclusions and testable outcomes. Review it before sharing. Omit secrets and unnecessary personal data.
+
+Resume with `$product-interview Resume the wallet interview`. See the [fictional Persian wallet example](examples/wallet.fa.md) for a complete record.
+
+### Hand off a feature or investigate a bug
+
+```text
+$coordinator feature Send only approved wallet F-001 to Specify. Stop after the specs.
+$coordinator bug A cancelled order is still listed as active. Investigate only.
+$coordinator status
+```
+
+Product approval and permission to implement are separate. Each affected project follows `specify → clarify → plan → tasks → analyze → implement → converge`. Bugs use [assess → fix → test](https://github.github.io/spec-kit/guides/bugfix.html).
+
+Separate project chats require compatible Codex Desktop tools and your authorization to create chats or send assignments. Without those tools Coordinator can prepare a handoff for each project. Skills run in your active session. There is no background service.
+
+## Configuration and existing projects
+
+The installer creates `product/speckit-manager.json`. Paths are relative to the product root. Edit roles to describe each team's responsibility. Roles grant no access by themselves.
+
+```json
+{
+  "product": {"path": "."},
+  "projects": {
+    "frontend": {"path": "../frontend", "role": "Web client"},
+    "backend": {"path": "../backend", "role": "Orders API"}
+  }
+}
+```
+
+- Preview changes before applying. Setup stages Specify in a temporary directory, keeps existing project content, and stops on conflicting skill files or incomplete integrations.
+- Adding a missing extension can update `.specify/extensions.yml` and `.specify/extensions/.registry`. Review local edits to these files first.
+- If an earlier setup used a code repo as the product owner, back up your files. Set up a dedicated product repo first, copy the assessments there and verify them. Archive the old manager map and the two old manager skills outside the code projects before connecting them. The installer does not migrate documents.
+
+## Run from a clone
+
+```bash
+git clone https://github.com/oveysrostami/speckit-manager.git
+cd speckit-manager
+uv run --no-project --with specify-cli==1.4.8 python install.py --product ../product ../frontend ../backend
+```
+
+Append `--apply` after reviewing the preview. If `specify` is already on your PATH, you can also use `python3 install.py` with the same arguments.
+
+## Tests
+
+```bash
+uv run --no-project --with specify-cli==1.4.8 python -B -m unittest discover -s tests -v
+```
+
+Tests use temporary repositories. They do not invoke a model or message live chats. Running with plain Python and no Specify CLI skips the integration cases.
+
+## License
+
+SpecKit Manager is distributed under the [MIT License](LICENSE). GitHub Spec Kit and its extensions are maintained separately.
