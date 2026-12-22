@@ -6,7 +6,9 @@ import re
 import sys
 from pathlib import Path
 
-from workspace import read_config, require, validate_workspace
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "coordinator/scripts"))
+from chat_setup import active_roots
+from workspace import require
 
 FILES = ("intake.md", "research.md", "problem.md", "concept.md",
          "decision.md", "product-definition.md")
@@ -117,9 +119,7 @@ def main():
         elif name == "handoff":
             sub.add_argument("features", nargs="+")
     args = parser.parse_args()
-    root = Path.cwd().resolve()
-    projects = validate_workspace(root, read_config(root))
-    require((root / ".specify").is_dir(), "Missing Spec Kit in the product repository")
+    root, projects = active_roots(Path.cwd().resolve())
     if args.action == "workspace":
         print("Product repository:", root)
         for name, path in projects.items():

@@ -45,7 +45,7 @@ def validate_workspace(product, config):
         require(not path.exists() or path.is_dir(), f"Expected product directory {path}")
     projects = {}
     for name, entry in config["projects"].items():
-        require(name.strip() and isinstance(entry, dict)
+        require(name != "@product" and name.strip() and isinstance(entry, dict)
                 and isinstance(entry.get("path"), str) and entry["path"].strip(),
                 f"Invalid project in {CONFIG}: {name}")
         path = (product / entry["path"]).resolve()

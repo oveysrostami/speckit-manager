@@ -9,8 +9,7 @@ import re
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "product-interview/scripts"))
-from workspace import read_config, require, validate_workspace
+from chat_setup import active_roots, identity, require
 
 DOCUMENT = Path(".specify/memory/constitution.md")
 SKILL = Path(".agents/skills/speckit-constitution/SKILL.md")
@@ -63,7 +62,7 @@ def review(product, name, root, evidence, draft):
     files = {str(path): digest(read(local(root, path))) for path in (SKILL, TEMPLATE, HOOKS)}
     for rel in evidence:
         files[str(rel)] = digest(local(root, rel).read_bytes())
-    binding = [str(product), name, str(root), digest(before), digest(draft), files]
+    binding = [identity(), str(product), name, str(root), digest(before), digest(draft), files]
     return before, digest(json.dumps(binding, sort_keys=True).encode())
 
 
@@ -90,8 +89,8 @@ def main():
         if action == "apply":
             command.add_argument("--approved", required=True, help="Exact fingerprint approved in chat")
     args = parser.parse_args()
-    product = Path.cwd().resolve()
-    projects = validate_workspace(product, read_config(product))
+    owner = Path.cwd().resolve()
+    product, projects = active_roots(owner)
     if args.action == "inspect":
         results = {}
         for name, root in projects.items():
@@ -123,8 +122,8 @@ def main():
         return
 
     def verify():
-        current = validate_workspace(product, read_config(product))
-        require(current.get(args.project) == root and
+        current_product, current = active_roots(owner)
+        require(current_product == product and current.get(args.project) == root and
                 review(product, args.project, root, args.evidence, draft)[1] == args.approved,
                 "Project or review inputs changed. Review again.")
 

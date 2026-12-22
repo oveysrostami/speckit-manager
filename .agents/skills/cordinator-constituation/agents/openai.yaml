@@ -1,0 +1,6 @@
+interface:
+  display_name: "Coordinator Constitution (alias)"
+  short_description: "Use the alternative spelling for constitution review"
+  default_prompt: "Use $cordinator-constituation to review the initialized projects' constitutions."
+policy:
+  allow_implicit_invocation: false

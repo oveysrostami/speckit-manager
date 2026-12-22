@@ -1,6 +1,6 @@
 # Product review and delivery
 
-Run `.agents/skills/product-interview/scripts/product.py` only from the verified product repository root. Every command validates the product map. The helper never runs a model or modifies source code. Replace the sample slug and IDs below.
+Run `.agents/skills/product-interview/scripts/product.py` from the original product repository root. Every command checks this chat's initialization and resolves the selected product worktree. The helper never runs a model or modifies source code. Replace the sample slug and IDs below.
 
 1. Reconcile the original idea and every substantive answer with features, rules and decisions. Check every included feature for rationale, owner, user, boundaries, normal and exceptional behavior, concrete acceptance and release. A deferred item needs a reason and trigger to reconsider. Resolve contradictions and revisit changed decisions, including effects on existing deliveries. Keep exclusions explicit. Discoveries that change the premise go back through assessment.
 2. Walk a cross-feature scenario through the ownership map. Verify permission, recovery and final state. Report coverage and unresolved items. A quantitative score never substitutes for this review.

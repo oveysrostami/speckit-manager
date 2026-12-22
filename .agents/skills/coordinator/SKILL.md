@@ -1,25 +1,33 @@
 ---
 name: coordinator
-description: "Coordinate Spec Kit from a dedicated product repo. Use $coordinator init to derive and review each connected project's constitution, then apply approved changes. Also handle idea, feature, bug, status, continue and equivalent natural-language requests."
+description: "Initialize a Codex chat with language, repository managers and worktrees. Coordinate Spec Kit ideas, features, bugs and status across repositories. Use for $coordinator init and follow-ups, including تنظیم چت و ورک‌تری."
 ---
 
 # Coordinator
 
-Be the user's single point of contact in the dedicated product repo. Use the user's language.
+The original product repository hosts Manager commands. Stay the user's single point of contact in this chat. The selected product worktree holds product documents. Only initialized code worktrees receive engineering work.
 
-## Required workspace
+## Required chat check
 
-Before any action, including resumption, run `python3 -B .agents/skills/product-interview/scripts/product.py workspace` from the explicitly configured product root. If the root, helper or check is missing or invalid, stop before writing, dispatching or running Spec Kit. Ask for the dedicated product repo or explain how to run the Manager installer with `--product REPO`. Never infer it from project order, the current chat or the presence of Spec Kit.
+The only exception is an explicit `$coordinator init` or a reply continuing its unfinished setup. Follow [setup](references/init.md) for that route. Never run constitution review as part of setup.
 
-Read `speckit-manager.json` there. The `product` entry is this repo. Keep product documents, interview answers, assessment and approval here. Only `projects` entries can receive development work, even with one project. Follow [chat coordination](references/chats.md). The map grants no permissions. With no available code projects, allow discovery and review, then stop before dispatch and explain which project needs connecting. Never run delivery or bug work in the product repo.
+For **every** other Manager request, including direct skills, status, feedback, approvals and resumption, first run this from the original product root with the host's unmodified thread environment.
+
+```sh
+python3 -B .agents/skills/coordinator/scripts/chat_setup.py check
+```
+
+If the helper is missing, fails, or the chat cannot be identified, stop. Explain the issue and ask for `$coordinator init` in this chat. Do not start an interview, inspect project contents, run Spec Kit, dispatch work or use another chat's setup. Never inject an ID, edit session files or auto-initialize.
+
+On success use `language` for replies. Use `targets` as the only working paths and chats. Verify their current Codex metadata per [chat coordination](references/chats.md). Treat the repository map as configuration. Never use its original paths as a fallback. Keep IDs and setup challenges private. A missing or moved manager requires init again. Run Manager helpers from the original product root, but run native skills and edit artifacts in the selected worktrees only.
 
 ## Routes
 
-- **init** verifies roles and binds existing or explicitly requested new project chats. Follow [constitution review](references/init.md) for all connected code projects. Inspect each repo, propose evidence-backed principles and wait for the user's explicit approval in this chat. Only apply the approved revisions using the corresponding local `$speckit-constitution`. The init request alone permits no repository edits or implementation.
-- **idea** or a rough concept runs the installed [product-interview](../product-interview/SKILL.md) skill once in the product repo. Keep its three levels and product review in this conversation. Consult relevant project chats for facts only. Do not ask every repo to interview the user. If absent, explain that the manager skills must be installed together.
-- **feature** for a defined change or an approved handoff follows [delivery](references/delivery.md). If product discovery would materially change the request, suggest an interview first. Respect the user's chosen scope.
-- **bug** routes an observed deviation from expected behavior through [bug triage](references/bug.md).
-- **status** reads the latest project replies and the exact local artifacts, then reports current stage, blockers, evidence and next action without sending work or editing files.
-- **continue** reads the same state first. For an init reply, approval, correction or rejection, follow [constitution review](references/init.md) for the pending projects. Resume only outstanding work within the existing request and authorization. Resolve conflicting reports, stale paths and ambiguous targets before dispatch.
+- **idea** or rough concept runs [product-interview](../product-interview/SKILL.md) once. Keep all three levels and product review in this chat. Code managers can supply evidence.
+- **constitution** or **constituation** routes to [`$coordinator-constitution`](../coordinator-constitution/SKILL.md) for proposals, revisions and explicit approval.
+- **feature** follows [delivery](references/delivery.md). If discovery would materially change the request, suggest an interview first.
+- **bug** follows [bug triage](references/bug.md).
+- **status** reads only the initialized paths and relevant manager replies. Report stage, evidence, blockers and next action without edits or dispatch.
+- **continue** checks the latest state first. Resume only outstanding authorized work, including pending constitution reviews in the separate skill.
 
-Ask a short routing question only when the intended outcome is genuinely unclear. Preserve the user's stopping point. A request to explore an idea never implies permission to build it. Present decisions about product meaning in this chat. Relay unanswered user questions one at a time and send the actual answer only to affected projects.
+With no code projects, allow product discovery and review, then stop before delivery. Ask focused questions only for unresolved decisions. Never infer implementation or messaging permission from setup.

@@ -13,19 +13,44 @@ import tempfile
 SOURCE = Path(__file__).resolve().parent
 SKILLS = Path(".agents/skills")
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(SOURCE / SKILLS / "product-interview/scripts"))
+sys.path.insert(0, str(SOURCE / SKILLS / "coordinator/scripts"))
+from chat_setup import CORE, EXTENSIONS, PRODUCT, session
 from workspace import CONFIG, read_config, require as check, validate_workspace
 
-__version__ = "0.1.0"
-LOCAL = ("product-interview", "coordinator")
-CORE = ("specify", "clarify", "plan", "tasks", "analyze", "implement", "converge")
-EXTENSIONS = {"assess": ("intake", "research", "define", "shape", "decide"),
-              "bug": ("assess", "fix", "test")}
+__version__ = "0.2.0"
+LOCAL = ("product-interview", "coordinator", "coordinator-constitution", "cordinator-constituation")
 METADATA = {Path(".specify/extensions.yml"), Path(".specify/extensions/.registry")}
-# Only upgrade unedited copies distributed before constitution review was introduced.
+# Allow upgrades of exact distributed files only, keeping local edits intact.
 PREVIOUS = {
-    SKILLS / "coordinator/SKILL.md": "cdcf4c6ecf136888aaf5b43f18bed785a6e9645ee929e99e59ebe93af039c722",
-    SKILLS / "coordinator/references/delivery.md": "9c035027c15d4ee370b13f6a24e803535345778533a112ee2e1bd06fdad9e49f",
+    SKILLS / "coordinator/SKILL.md": {
+        "a4ca71de4c6bdf8dcb45d96f10e3c281046a950e10406d85f58326ec3f7a0716",
+        "cdcf4c6ecf136888aaf5b43f18bed785a6e9645ee929e99e59ebe93af039c722",
+    },
+    SKILLS / "coordinator/references/chats.md": {
+        "e81c54ed9cde8b00313e35504092c13b6334e02d604c082375cf1d14b98ed027",
+    },
+    SKILLS / "coordinator/references/delivery.md": {
+        "a54aa238bb671a141a12970dda139316e82f8a78b7dd0f0129dd4145b6192e89",
+        "9c035027c15d4ee370b13f6a24e803535345778533a112ee2e1bd06fdad9e49f",
+    },
+    SKILLS / "coordinator/references/init.md": {
+        "89fa432e5b87632926f1803de4efac0da7bda5567831aa234bfbf4bf31882dbb",
+    },
+    SKILLS / "coordinator/scripts/constitution.py": {
+        "3f4aeeeac1adec57fc69494e0f229bad6726d08e74a57dc2982dc7f62e9ee80f",
+    },
+    SKILLS / "product-interview/SKILL.md": {
+        "5aae39b0e04d0631878ededfee1256ef17882b1ddb81ae655a87c6509255a5fa",
+    },
+    SKILLS / "product-interview/references/review.md": {
+        "ec362be77a8e77304f878173ed08a79e9a1b8aff5511ab2031875827d8af97ed",
+    },
+    SKILLS / "product-interview/scripts/product.py": {
+        "0abbccb98d4aca3c06014331ceb274b67ce8345fc5092c7fc94ecae7cf36d5e3",
+    },
+    SKILLS / "product-interview/scripts/workspace.py": {
+        "ebc06fd3841e7af39e18dcae086af039fd354c8439f9d59d9ed22b1cf3c7141c",
+    },
 }
 
 
@@ -61,7 +86,7 @@ def has_skill(root, name):
     return safe(root, SKILLS / f"speckit-{name}/SKILL.md").is_file()
 
 
-def prepare(root, staging, is_product):
+def prepare(root, staging, is_product, include_manager=True):
     """Run Specify only in isolation. Never re-initialize an existing installation."""
     ext = "assess" if is_product else "bug"
     skills = [f"{ext}-{x}" for x in EXTENSIONS[ext]]
@@ -93,11 +118,13 @@ def prepare(root, staging, is_product):
         check(has_skill(staging, name) or has_skill(root, name), f"Missing speckit-{name}")
     for path in files(staging):
         rel = path.relative_to(staging)
+        if rel.parts[0] == ".git":
+            continue
         if existing and rel not in METADATA and not (
             rel.as_posix().startswith((".specify/extensions/", ".agents/skills/speckit-"))):
             continue
         yield rel, path.read_bytes(), path.stat().st_mode & 0o777
-    if is_product:
+    if is_product and include_manager:
         for skill in LOCAL:
             for path in files(SOURCE / SKILLS / skill):
                 yield path.relative_to(SOURCE), path.read_bytes(), 0o644
@@ -120,8 +147,13 @@ def plan_config(product, projects):
     return [(target, old, data, 0o644)]
 
 
-def plan(product, projects, tmp):
-    changes = plan_config(product, projects)
+def session_roots(product):
+    targets = session(product, setup=True)["targets"]
+    return Path(targets[PRODUCT]["path"]), [Path(v["path"]) for k, v in targets.items() if k != PRODUCT]
+
+
+def plan(product, projects, tmp, *, setup_session=False):
+    changes = [] if setup_session else plan_config(product, projects)
     for root in projects:
         for skill in LOCAL:
             path = safe(root, SKILLS / skill / "SKILL.md")
@@ -129,13 +161,14 @@ def plan(product, projects, tmp):
     for index, root in enumerate((product, *projects)):
         stage = tmp / str(index)
         stage.mkdir()
-        for rel, data, mode in prepare(root, stage, is_product=root == product):
+        for rel, data, mode in prepare(root, stage, is_product=root == product,
+                                       include_manager=not setup_session):
             target = safe(root, rel)
             old = target.read_bytes() if target.exists() else None
             if old == data:
                 continue
             if old is not None:
-                check(rel in METADATA or PREVIOUS.get(rel) == hashlib.sha256(old).hexdigest(),
+                check(rel in METADATA or hashlib.sha256(old).hexdigest() in PREVIOUS.get(rel, ()),
                       f"Conflict at {target}. Existing files preserved.")
                 mode = target.stat().st_mode & 0o777
             changes.append((target, old, data, mode))
@@ -173,6 +206,8 @@ def main():
                         help="Root of one dedicated Git repository for product documents")
     parser.add_argument("projects", nargs="*", type=Path,
                         help="Separate code project directories. Omit for product discovery only.")
+    parser.add_argument("--setup-session", action="store_true",
+                        help="Prepare Spec Kit only in the pending chat's verified checkouts")
     parser.add_argument("--apply", action="store_true", help="Write changes after checking every project")
     args = parser.parse_args()
     check(len(args.product) == 1 and args.product[0].strip(), "Specify exactly one --product repository")
@@ -181,15 +216,24 @@ def main():
     projects = [p.resolve(strict=True) for p in args.projects]
     check(all(p.is_dir() and p.name for p in projects), "Use existing project directories")
     check(len({p.name for p in projects}) == len(projects), "Give project directories distinct names")
+    owner = product
+    if args.setup_session:
+        check(not projects, "--setup-session selects paths from init. Omit project arguments.")
+        product, projects = session_roots(owner)
     with tempfile.TemporaryDirectory(prefix="skm-") as tmp:
-        changes = plan(product, projects, Path(tmp))
+        changes = plan(product, projects, Path(tmp), setup_session=args.setup_session)
     print(f"Product repository: {product}")
     for path, old, _, _ in changes:
         print("+" if old is None else "~", path)
     if args.apply:
+        if args.setup_session:
+            check(session_roots(owner) == (product, projects), "Session changed during setup")
         write(changes)
         print(f"Applied {len(changes)} file changes.")
-        print("Next: open the product repo in Codex and run $coordinator init to review constitutions.")
+        if args.setup_session:
+            print("Finish the pending init in this chat.")
+        else:
+            print("Open the product repo in Codex and run $coordinator init in each new chat.")
     else:
         print(f"Preview only. {len(changes)} file changes. Add --apply to install.")
 

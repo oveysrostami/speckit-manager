@@ -22,7 +22,10 @@ speckit-manager = "speckit_manager.cli:cli"
 path = "install.py"
 
 [tool.hatch.build.targets.wheel]
-only-include = [".agents/skills/coordinator", ".agents/skills/product-interview"]
+only-include = [
+  ".agents/skills/coordinator", ".agents/skills/product-interview",
+  ".agents/skills/coordinator-constitution", ".agents/skills/cordinator-constituation",
+]
 
 [tool.hatch.build.targets.wheel.sources]
 ".agents/skills" = "speckit_manager/.agents/skills"
@@ -34,4 +37,5 @@ only-include = [".agents/skills/coordinator", ".agents/skills/product-interview"
 only-include = [
   "install.py", "pyproject.toml", "README.md", "README.fa.md", "LICENSE",
   ".agents/skills/coordinator", ".agents/skills/product-interview", "tests", "examples",
+  ".agents/skills/coordinator-constitution", ".agents/skills/cordinator-constituation",
 ]

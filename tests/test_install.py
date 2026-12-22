@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from chat_fixture import env, initialize
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = Path(".agents/skills")
@@ -102,8 +103,15 @@ class InstallerTest(unittest.TestCase):
         for name in ("product-interview", "coordinator", "speckit-assess-decide"):
             self.assertTrue((self.product / SKILLS / name / "SKILL.md").is_file())
         init = self.product / SKILLS / "coordinator/scripts/constitution.py"
+        setup = init.with_name("chat_setup.py")
+        for skill in ("coordinator-constitution", "cordinator-constituation"):
+            self.assertTrue((self.product / SKILLS / skill / "SKILL.md").is_file())
+        blocked = subprocess.run([sys.executable, "-B", init, "inspect"], cwd=self.product,
+                                 env=env(), capture_output=True, text=True)
+        self.assertIn("$coordinator init", blocked.stderr)
+        initialize(self.product, {p.name: p for p in (self.api, self.web)}, script=setup)
         report = subprocess.run([sys.executable, "-B", init, "inspect"], cwd=self.product,
-                                text=True, capture_output=True, check=True)
+                                env=env(), text=True, capture_output=True, check=True)
         statuses = json.loads(report.stdout)
         self.assertEqual(set(statuses), {self.api.name, self.web.name})
         for info in statuses.values():
@@ -112,7 +120,7 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse((self.product / SKILLS / "speckit-bug-test").exists())
         helper = self.product / SKILLS / "product-interview/scripts/product.py"
         subprocess.run([sys.executable, "-B", helper, "workspace"], cwd=self.product,
-                       check=True, capture_output=True)
+                       env=env(), check=True, capture_output=True)
         for p in (self.api, self.web):
             self.assertFalse((p / self.config.name).exists())
             for name in ("product-interview", "coordinator", "speckit-assess-decide"):

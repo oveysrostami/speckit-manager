@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from chat_fixture import env, initialize, scaffold
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / ".agents/skills/product-interview/scripts/product.py"
@@ -26,10 +27,12 @@ class ProductTest(unittest.TestCase):
         self.decision.write_text("- **Verdict**: go\n")
         self.doc = self.base / "product-definition.md"
         self.doc.write_text(EXAMPLE, encoding="utf-8")
+        scaffold(self.root, product=True)
+        initialize(self.root, {})
 
     def invoke(self, action, *options, ok=True, slug="wallet"):
         p = subprocess.run([sys.executable, "-B", str(SCRIPT), action, slug, *options],
-                           cwd=self.root, capture_output=True, text=True)
+                           cwd=self.root, env=env(), capture_output=True, text=True)
         self.assertNotIn("Traceback", p.stderr)
         self.assertEqual(p.returncode == 0, ok, p.stderr or p.stdout)
         return p.stdout if ok else p.stderr

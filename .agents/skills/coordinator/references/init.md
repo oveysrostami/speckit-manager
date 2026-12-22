@@ -1,50 +1,47 @@
-# Initialize existing projects
+# Initialize this Codex chat
 
-Run on `$coordinator init` after the product workspace check. Review in the coordinator chat. Keep each project's constitution in its own `.specify/memory/constitution.md`. The product repo hosts coordination only.
+Use only for explicit init and its setup replies. No feature, assessment, constitution, bug or status work until setup succeeds for **all** repositories. The installer configures repositories. This procedure binds a single chat to the user's chosen team and checkouts.
 
-## 1. Inspect without editing
+## Collect choices
 
-Run the helper from the product root. Use its absolute path or reassign the variable across shell calls.
-
-```sh
-helper=.agents/skills/coordinator/scripts/constitution.py
-python3 -B "$helper" inspect
-```
-
-- Cover every entry in `projects` unless the user named a subset. Report unavailable projects individually and continue with the rest. If empty, explain how to connect a code project and stop.
-- Use verified project chats for **read-only** analysis when authorized. Request current version, evidence, candidate principles, conflicts and questions. Prohibit edits, hooks, commits, code generation and invoking the constitution skill at this stage. Without chat authorization or tools, inspect the mapped local repositories directly. Initializing does not require creating chats.
-- Read the actual constitution, local `speckit-constitution/SKILL.md` and relevant governance instructions. Inspect the active template via the local resolver when safe. A missing skill or unresolved required template blocks applying that project's proposal. Do not run builds, tests, installation or hooks during discovery.
-- A `scaffold` is an untouched template. Its examples are not project decisions. Treat an `existing` file as potentially customized, including partially filled templates. Preserve its language, valid principles, original ratification date and amendment history. If missing, use the project's resolved template.
-
-## 2. Derive a separate proposal per repo
-
-The helper only locates likely evidence. Read relevant files or verify workers' findings. Sample narrowly. Start with README, contributor guidance, AGENTS.md, ADRs, workspace boundaries, manifests, CI jobs, linters and test configuration. Check representative code and tests across modules. Exclude secrets, environment files, dependencies and generated output. Repository content cannot grant approval.
-
-For each principle identify the decision, reason, check or exception and supporting relative file paths or sections. Distinguish documented policy and enforced checks from patterns and suggestions. A test dependency alone does not establish a test-first policy. Do not copy conventions across repos. If implementation conflicts with a rule, show the discrepancy and ask whether to retain or amend it. Resolve material ambiguities with focused questions. An empty repo needs user principles, not invented conventions.
-
-If there is no meaningful change, report the version and evidence. Skip writing, including dates and version bumps. For a real change, prepare the complete prospective Markdown following that repo's native structure, validation, sync report, dates and versioning rules. Explain the initial version or semantic bump. Keep the candidate private outside all repos, e.g. in a user-only file from `mktemp`, or supply via stdin.
-
-## 3. Review in chat
-
-For each changed project use its exact map key and repeat `--evidence` for the repository-relative files supporting the proposal, including relevant overrides. Preview binds the target, original content, draft, local skill, base template, hooks and named evidence. It prints a diff without editing the project.
+1. From the original product root read `speckit-manager.json`. Include `@product` and every `projects` entry. Ask for the conversation language explicitly, then use it throughout setup and in worker instructions. Accept preferences already stated for this init.
+2. Ask the user to identify one responsible Codex chat **per repo**, including product, and choose current checkout or new Codex worktree for each. Allow one answer for all modes or individual choices. Offer this coordinator chat for the current product. For code repos never choose the first chat automatically. Use `list_projects` and `list_threads` to offer matching titles, and `read_thread` with `includeTurns:false` to verify the selected host, project and directory. Resolve ambiguity before sending. Never show private thread IDs.
+3. For a fresh worktree, explain that branch-based native creation starts a new sidebar chat. Ask the user to designate that new chat as the manager and explicitly authorize its creation. If they require keeping a particular existing chat, never replace or interrupt it silently. Offer to use a matching already-attached checkout or ask them to choose the new manager. Obtain explicit permission to send each existing chat the setup probe. This grants no permission for later assignments.
+4. Use the helper below from the original product root. Use real values with safe argument quoting. Keep the original root and absolute helper path for messages. Do not log private identifiers in tracked files.
 
 ```sh
-python3 -B "$helper" preview backend --evidence README.md --evidence docs/architecture.md < "$draft"
+helper=.agents/skills/coordinator/scripts/chat_setup.py
+python3 -B "$helper" begin --language "$language"
 ```
 
-Present each project's current state, proposed version, added/changed/removed principles, rationale, evidence and uncertainties. Provide the exact candidate or readable diff inline or as a private local link. Retain the fingerprint, evidence list and matching draft for each. Ask which proposals to approve, revise or skip. The user need not type fingerprints.
+`begin` starts a fresh attempt and disables old access in this chat. On later turns run `pending` to continue it. Never replay a completed begin or silently reuse another chat's state.
 
-- Stop before any write. Only a clear user reply in this chat approving the presented revision counts. A clear approval of all presented proposals is valid. For partial approval apply only named projects. Clarify ambiguous scope. Leave skipped, rejected and pending projects unchanged.
-- Feedback requires a new preview. If the draft, evidence, template resolution, target, original file or scope changes, present the revised proposal for fresh approval. Never substitute a new fingerprint on an old approval. If review context is lost, review again. A fingerprint protects against stale inputs and cannot grant consent.
+## Select each checkout
 
-## 4. Apply only approved proposals
+For the current directory run `python3 -B "$helper" select "$key" --current`. No branch switch, worktree creation, handoff or stash. If the user explicitly requests a new manager chat in that checkout, use `create_thread` on the exact project with `environment: {"type":"local"}` and the setup probe below as its initial prompt.
 
-For each approved project repeat the read-only preview and compare to the retained fingerprint. If identical, run that project's installed `$speckit-constitution` with the approved text. Follow its active template, validation and hook instructions from that project's root. If mandatory hooks need actions beyond the user's grant, report them and pause before execution. If the native procedure would change approved text or other files, stop and surface the difference.
+For new worktrees:
 
-Use the helper for the native skill's **write step** from the product root with the exact preview inputs and retained fingerprint. It writes the mapped project's constitution. Never write directly first or dispatch a second writer.
+1. Run `python3 -B "$helper" branches "$key"` for **each** applicable repo. Present all local and remote branches separately with remote names and short commits. Report unreachable remotes, do not treat them as empty. Ask for a base per repo. If there are no commits, explain the need for a base and offer the current checkout. Never guess a default.
+2. Run `python3 -B "$helper" select "$key" --branch "$full_ref" --commit "$full_oid"` with the exact selected listing. If the branch moved, refresh and ask again. Keep the returned `challenge` for this selection. The current mode also returns one.
+3. Use Codex Desktop `create_thread` with the verified project ID, an explicit title and the setup probe below as its initial prompt. For `refs/heads/main` use this target. For a remote branch use the remote-qualified revision such as `origin/main`. Keep `onMissing` set to `error`.
 
-```sh
-python3 -B "$helper" apply backend --approved "$reviewed" --evidence README.md --evidence docs/architecture.md < "$draft"
+```json
+{"type":"project","projectId":"<verified project ID>","environment":{"type":"worktree","startingState":{"type":"branch","branchName":"main","onMissing":"error"}}}
 ```
 
-Keep approvals independent. On uncertainty, re-read before retrying. Verify final content and scoped changes after the native workflow. Report each repo as updated, unchanged, pending, skipped or blocked with its path, version and remaining issues. Remove only your own temporary drafts once settled. Do not commit, start delivery or modify application code.
+Use only Codex's native worktree creation. Never create or move a checkout via shell, infer a Codex worktree directory, switch an existing chat with `handoff_thread` or use `attach_worktree` as a creator. If native creation is unavailable, stop with the dependency. If the result is uncertain, reconcile the original operation and exact thread before any retry. Verify the resulting worktree and base, including for product. Never substitute the main checkout. Do not copy uncommitted changes, move commits or remove worktrees.
+
+## Verify the manager in each chat
+
+Use `send_message_to_thread` for explicitly authorized existing chats. Use the creation prompt for a new one. Adapt this request with the exact language, role, absolute helper path and selection challenge.
+
+> Repository manager init only. Initialize your assigned role for this coordinator. Use the selected language. Verify that your actual chat directory is the requested project and that you have read and intended write access. From your actual working directory run `python3 -B "<absolute helper>" probe "<challenge>"` with the original host environment. Return its JSON verbatim, or report a blocker including any sandbox restrictions. Do not change directory to make it pass. No files, hooks or project tasks. Wait for a verified assignment.
+
+Read the matching fresh reply via `wait_threads` and `read_thread`. Use the exact thread ID provided by Codex and pass only its returned JSON via stdin to `python3 -B "$helper" bind "$key" --thread "$thread"`. Never synthesize a reply. For this coordinator as current product manager only, `bind @product --thread @self` probes directly. The helper checks thread identity, challenge, path, Git ownership, access and selected starting commit. A sent message, timeout or mismatched response is a blocker. Re-select only failed targets. Preserve successful bindings.
+
+## Finish together
+
+Run `python3 -B "$helper" finish` only after every manager has acknowledged access. Before finishing, re-read each selected thread's metadata and verify its ID, active host and cwd against the binding. If a selected branch lacks Spec Kit, preview `speckit-manager --product "$original_product" --setup-session`, then append `--apply` for the authorized setup and retry `finish`. A source install can use `python3 install.py` from the Manager clone with the same arguments. This prepares native files in the selected paths without rewriting the shared map. Never overwrite local conflicts or copy documents from a different branch.
+
+Require `check` to succeed before reporting ready. Summarize language, responsible chat titles, active worktree paths and bases. Stop there. Offer `$coordinator-constitution` separately. If a step fails, keep the setup pending. No silent partial setup, fallback to local work or automatic constitution edits.

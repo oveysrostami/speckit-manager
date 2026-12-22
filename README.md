@@ -1,6 +1,6 @@
 # SpecKit Manager
 
-[راهنمای فارسی](README.fa.md) · [Installation](#install) · [Your first review](#review-each-projects-constitution) · [MIT](LICENSE)
+[راهنمای فارسی](README.fa.md) · [Installation](#install) · [Chat setup](#initialize-every-chat) · [MIT](LICENSE)
 
 Use one Codex chat to turn an idea into a product definition, review each project's development rules, and coordinate delivery across repositories.
 
@@ -13,7 +13,7 @@ SpecKit Manager is an independent set of Codex skills and an installer built on 
 You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.11+ and Codex. The packaged command brings [Specify CLI](https://github.github.io/spec-kit/installation.html) 1.4.8 into its isolated tool environment. Initial setup needs network access. The examples below use a POSIX shell.
 
 ```bash
-uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.1.0
+uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.2.0
 speckit-manager --version
 ```
 
@@ -38,15 +38,32 @@ For product discovery before development, start with `speckit-manager --product 
 | `product/` | Spec Kit, Idea Assessment, Coordinator, Product Interview | `speckit-manager.json` and `.specify/assessments/<idea>/` |
 | Each code project | Spec Kit and the bug extension | `.specify/memory/constitution.md`, `specs/` and `.specify/bugs/` |
 
-### Review each project's constitution
+### Initialize every chat
 
-Open the **product repo** in a new Codex chat and enter
+Open the **original product repository** in Codex Desktop. Begin every new Coordinator chat with
 
 ```text
 $coordinator init
 ```
 
-Coordinator checks each connected project's current rules, architecture decisions, CI, code and tests. It presents proposed principles with evidence and the exact changes for your review. It can inspect local projects without creating other chats.
+1. Choose a conversation language.
+2. Select a responsible chat and either the current checkout or a new worktree **for every repository, including product**. You can use the current Coordinator chat for the original product checkout.
+3. For each new worktree choose a base from the local and live remote branches. Codex creates a [managed worktree](https://developers.openai.com/codex/app/worktrees/) with a new chat after you explicitly authorize it. The selected branch needs a commit. For an empty product repository choose the current checkout.
+4. Authorize the access checks. Each manager initializes its role by replying from the assigned checkout. Coordinator verifies the chat, location, access and starting commit. It prepares any missing Spec Kit files in the selected worktrees after all checks pass. No automatic fallback to a different checkout.
+
+The original chat coordinates the session. Work goes to the selected paths. A new worktree starts from the chosen revision, so uncommitted product documents or local settings may be absent. Commit the documents you need before selecting a branch. Setup does not copy them between checkouts.
+
+Manager commands, including status, product interviews and constitution changes, require a completed init in the current thread. If a chat cannot respond, a checkout disappears or the map changes, resolve the issue and run init again. The local session is stored in the product repository's Git metadata, outside tracked files. Individual thread IDs are never placed in `speckit-manager.json`. Standalone upstream Spec Kit commands are independent of this guard.
+
+### Review each project's constitution
+
+After setup, run the separate skill when you want to review the code repositories.
+
+```text
+$coordinator-constitution
+```
+
+The alternate spelling `$cordinator-constituation` also works. The skill checks the selected projects' rules, architecture decisions, CI, code and tests. It presents proposed principles with evidence and exact changes.
 
 Approve all proposals or respond per project, for example
 
@@ -54,7 +71,7 @@ Approve all proposals or respond per project, for example
 Approve frontend. For backend, limit the contract-test rule to public APIs and show me the revision.
 ```
 
-The local `$speckit-constitution` workflow updates only approved projects. A changed draft, source document or cited evidence requires another review. Repeating `init` leaves unchanged constitutions and version numbers intact.
+The local `$speckit-constitution` workflow updates only approved projects. A changed draft, source document or cited evidence requires another review. Running `init` never reviews or amends a constitution.
 
 ### Explore an idea
 
@@ -77,7 +94,19 @@ $coordinator status
 
 Product approval and permission to implement are separate. Each affected project follows `specify → clarify → plan → tasks → analyze → implement → converge`. Bugs use [assess → fix → test](https://github.github.io/spec-kit/guides/bugfix.html).
 
-Separate project chats require compatible Codex Desktop tools and your authorization to create chats or send assignments. Without those tools Coordinator can prepare a handoff for each project. Skills run in your active session. There is no background service.
+Setup uses the host-provided `CODEX_THREAD_ID` and Codex Desktop chat tools. Each chat needs access to its selected checkout and the setup helper in the original product repository. If a required host capability is unavailable, setup stays incomplete. Sending assignments requires permission beyond the setup check. There is no background service.
+
+## Upgrade from 0.1.0
+
+Update the CLI, then refresh the installed skills in the original product repo. Existing project mappings are preserved. Review the preview before applying.
+
+```bash
+uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.2.0
+speckit-manager --product ./product
+speckit-manager --product ./product --apply
+```
+
+Open a new chat in the product repository and run `$coordinator init`. Locally modified skills are preserved and reported as conflicts.
 
 ## Configuration and existing projects
 
