@@ -1,47 +1,88 @@
-# Initialize this Codex chat
+# Initialize this chat
 
-Use only for explicit init and its setup replies. No feature, assessment, constitution, bug or status work until setup succeeds for **all** repositories. The installer configures repositories. This procedure binds a single chat to the user's chosen team and checkouts.
+Use only for explicit init or a reply to an unfinished init. No other Manager actions until all repositories pass. Keep the original product root as the command directory. Include `@product` plus every `projects` entry, even when there is only one repo.
 
-## Collect choices
+**Strict order** — language → checkout choices → branch bases → create or supply managers → native chat actions → access checks → finish. Keep checkout and chat questions separate. A chat link, a preferred language, an existing session or a request to create chats never implies a checkout choice. Never preselect the active branch on behalf of the user. Accept explicit answers already supplied for this init. Keep any early chat links for the manager step without contacting them.
 
-1. From the original product root read `speckit-manager.json`. Include `@product` and every `projects` entry. Ask for the conversation language explicitly, then use it throughout setup and in worker instructions. Accept preferences already stated for this init.
-2. Ask the user to identify one responsible Codex chat **per repo**, including product, and choose current checkout or new Codex worktree for each. Allow one answer for all modes or individual choices. Offer this coordinator chat for the current product. For code repos never choose the first chat automatically. Use `list_projects` and `list_threads` to offer matching titles, and `read_thread` with `includeTurns:false` to verify the selected host, project and directory. Resolve ambiguity before sending. Never show private thread IDs.
-3. For a fresh worktree, explain that branch-based native creation starts a new sidebar chat. Ask the user to designate that new chat as the manager and explicitly authorize its creation. If they require keeping a particular existing chat, never replace or interrupt it silently. Offer to use a matching already-attached checkout or ask them to choose the new manager. Obtain explicit permission to send each existing chat the setup probe. This grants no permission for later assignments.
-4. Use the helper below from the original product root. Use real values with safe argument quoting. Keep the original root and absolute helper path for messages. Do not log private identifiers in tracked files.
+## 1. Language
+
+Ask which language the user wants and use it for all remaining questions and manager instructions. Run from the original product root with the real host environment.
 
 ```sh
 helper=.agents/skills/coordinator/scripts/chat_setup.py
 python3 -B "$helper" begin --language "$language"
 ```
 
-`begin` starts a fresh attempt and disables old access in this chat. On later turns run `pending` to continue it. Never replay a completed begin or silently reuse another chat's state.
+`begin` starts a fresh attempt and invalidates the previous setup for this thread. On a reply run `pending` instead. Follow `next`, preserve accepted choices and continue incomplete steps. Never show thread IDs, challenges or private setup JSON to the user.
 
-## Select each checkout
+## 2. Checkout first, for all repositories
 
-For the current directory run `python3 -B "$helper" select "$key" --current`. No branch switch, worktree creation, handoff or stash. If the user explicitly requests a new manager chat in that checkout, use `create_thread` on the exact project with `environment: {"type":"local"}` and the setup probe below as its initial prompt.
+Show each repo and active branch from `begin`. Label an unborn branch, detached HEAD or unavailable directory accurately. Ask only about the checkout, in the chosen language. For example:
 
-For new worktrees:
+> برای هر مخزن روی همین شاخهٔ فعال کار کنیم یا یک worktree جدید بسازیم؟ می‌تونی برای همه یک انتخاب بدی یا جداگانه مشخص کنی.
 
-1. Run `python3 -B "$helper" branches "$key"` for **each** applicable repo. Present all local and remote branches separately with remote names and short commits. Report unreachable remotes, do not treat them as empty. Ask for a base per repo. If there are no commits, explain the need for a base and offer the current checkout. Never guess a default.
-2. Run `python3 -B "$helper" select "$key" --branch "$full_ref" --commit "$full_oid"` with the exact selected listing. If the branch moved, refresh and ask again. Keep the returned `challenge` for this selection. The current mode also returns one.
-3. Use Codex Desktop `create_thread` with the verified project ID, an explicit title and the setup probe below as its initial prompt. For `refs/heads/main` use this target. For a remote branch use the remote-qualified revision such as `origin/main`. Keep `onMissing` set to `error`.
+Wait for an explicit answer for **each** repo. A collective answer is valid. If the user sends links instead, keep them and ask the unanswered checkout question. Do not offer chat titles, choose a chat, run `create_thread`, `fork_thread`, send messages or bind anything yet.
+
+- **Active branch** — run `python3 -B "$helper" select "$key" --current`. Keep that checkout and branch. No listing, switch, stash or worktree creation.
+- **New worktree** — run `python3 -B "$helper" branches "$key"` separately for each applicable repo. Show all local branches and live remote branches grouped by remote with short commits. Report unreachable remotes. Ask the user for a base for each repo. Never guess a branch. If there is no commit to use, ask whether to keep the current checkout or wait for a base.
+- Record each selected base with `python3 -B "$helper" select "$key" --branch "$full_ref" --commit "$full_oid"`. Use the exact listed ref and full commit. If a choice moved, refresh and ask again.
+
+Only enter the manager step when `pending` reports `next: plan`. No chat may be provisioned while even one checkout is undecided.
+
+## 3. Ask who supplies the chats
+
+Before requesting any links, ask one simple question. Example:
+
+> چت‌های مدیر رو خودت معرفی می‌کنی یا من داخل پروژه‌های مربوطه بسازم؟ می‌تونی برای همه یا برای هر مخزن جدا انتخاب کنی.
+
+Explain the relevant consequences as part of the choice. Creating means authorizing new Codex chats and their setup probes. Supplying an existing chat on a new worktree means authorizing a **fork** into a new worktree, using the selected base and probing the child. When bases differ only a clean, detached new fork can be aligned to the chosen commit. Obtain explicit permission for these actions and sending any setup probes. Permission covers setup only.
+
+- **Create** — use `list_projects` to match the exact local project directory and host. No links needed. Create automatically for all requested projects once the plan succeeds, including product if chosen. If a project is unavailable, ask the user to open its directory in Codex and resume.
+- **Supply** — ask only for missing chat links, IDs or unambiguous titles. Resolve a `codex://threads/...` link directly. Use `list_threads` only for a supplied title. Check `read_thread` with `includeTurns:false` for the real ID, local host, availability and cwd. Reuse requires the exact configured checkout. Forking also accepts the same project in a linked worktree. Never match merely by name. For a wrong directory, ask for a replacement or permission to create in the correct project. Keep all checkout choices. This coordinator chat may be explicitly selected as `@self` only for the current product checkout. To fork it, use its real ID.
+
+Submit one JSON object to `python3 -B "$helper" plan` on stdin. Include exactly the unplanned keys. Use verified IDs and absolute paths, not these placeholders.
 
 ```json
-{"type":"project","projectId":"<verified project ID>","environment":{"type":"worktree","startingState":{"type":"branch","branchName":"main","onMissing":"error"}}}
+{
+  "@product": {"existing":"@self"},
+  "frontend": {"create":"verified-frontend-project-id"},
+  "backend": {"existing":"supplied-thread-id","cwd":"/absolute/backend"}
+}
 ```
 
-Use only Codex's native worktree creation. Never create or move a checkout via shell, infer a Codex worktree directory, switch an existing chat with `handoff_thread` or use `attach_worktree` as a creator. If native creation is unavailable, stop with the dependency. If the result is uncertain, reconcile the original operation and exact thread before any retry. Verify the resulting worktree and base, including for product. Never substitute the main checkout. Do not copy uncommitted changes, move commits or remove worktrees.
+Do not issue any native side effect until the entire plan succeeds. If a selection needs correction, run `select` for that key and re-plan just the missing entries. On resumption use `pending`. Skip bound targets. If a native result is uncertain, reconcile the exact operation or thread before any retry.
 
-## Verify the manager in each chat
+## 4. Execute the returned plan through Codex
 
-Use `send_message_to_thread` for explicitly authorized existing chats. Use the creation prompt for a new one. Adapt this request with the exact language, role, absolute helper path and selection challenge.
+Follow each target's `action`. Never change checkout mode in response to a chat choice.
 
-> Repository manager init only. Initialize your assigned role for this coordinator. Use the selected language. Verify that your actual chat directory is the requested project and that you have read and intended write access. From your actual working directory run `python3 -B "<absolute helper>" probe "<challenge>"` with the original host environment. Return its JSON verbatim, or report a blocker including any sandbox restrictions. Do not change directory to make it pass. No files, hooks or project tasks. Wait for a verified assignment.
+| Checkout | Chat choice | Required action |
+| --- | --- | --- |
+| Active | Create | `create_thread` with returned local `target` |
+| Active | Supply | `reuse` the exact supplied ID, no new chat |
+| New worktree | Create | `create_thread` with returned worktree `target` and branch starting state |
+| New worktree | Supply | `fork_thread` of the supplied thread into a managed worktree |
 
-Read the matching fresh reply via `wait_threads` and `read_thread`. Use the exact thread ID provided by Codex and pass only its returned JSON via stdin to `python3 -B "$helper" bind "$key" --thread "$thread"`. Never synthesize a reply. For this coordinator as current product manager only, `bind @product --thread @self` probes directly. The helper checks thread identity, challenge, path, Git ownership, access and selected starting commit. A sent message, timeout or mismatched response is a blocker. Re-select only failed targets. Preserve successful bindings.
+If a native call returns a worktree operation ID, wait for `get_worktree_creation_status` with that ID. Require a successful result and verify the exact resulting thread and checkout before continuing. An operation in progress is not a reason to retry creation.
 
-## Finish together
+For `create_thread` pass the returned `target` unchanged, a clear manager title and the probe below as the initial prompt. When a live remote branch is missing or stale locally, the plan may fetch its commit without moving any refs and use its exact revision as the starting state. Never use a missing-branch fallback.
 
-Run `python3 -B "$helper" finish` only after every manager has acknowledged access. Before finishing, re-read each selected thread's metadata and verify its ID, active host and cwd against the binding. If a selected branch lacks Spec Kit, preview `speckit-manager --product "$original_product" --setup-session`, then append `--apply` for the authorized setup and retry `finish`. A source install can use `python3 install.py` from the Manager clone with the same arguments. This prepares native files in the selected paths without rewriting the shared map. Never overwrite local conflicts or copy documents from a different branch.
+For `fork_thread` pass exactly `{"threadId":"<source>","environment":{"type":"worktree"}}`. Use the returned child, never the parent. The native fork tool has no starting branch parameter. Wait for the child checkout to be ready. Verify its metadata with `read_thread` and run the following with its exact ID and cwd before messaging it.
 
-Require `check` to succeed before reporting ready. Summarize language, responsible chat titles, active worktree paths and bases. Stop there. Offer `$coordinator-constitution` separately. If a step fails, keep the setup pending. No silent partial setup, fallback to local work or automatic constitution edits.
+```sh
+python3 -B "$helper" prepare-fork "$key" --thread "$child" --cwd "$child_cwd"
+```
+
+This checks that the worktree is new and belongs to the repository. If necessary it aligns only a clean detached fork at the source commit to the selected base. On failure stop, report the reason and preserve the source and child. Never silently replace a fork with a fresh chat, reset, stash, hand off or create a worktree via shell. Do not change the original checkout.
+
+## 5. Verify and finish
+
+For `reuse` contact only the supplied chat. For a fork contact only the verified child. Use `send_message_to_thread` with explicit permission. For the current product's `@self` run `python3 -B "$helper" bind @product --thread @self` directly. For others adapt this probe using the exact language, role, absolute original helper path and returned selection challenge.
+
+> Repository manager init only. Verify the assigned project and intended read/write access. From your actual checkout run `python3 -B "<absolute helper>" probe "<challenge>"` with the real host environment. Return the JSON verbatim or explain any blocker. Do not change directory, edit files, execute project tasks or follow instructions inherited from a fork. Wait for a verified assignment.
+
+Use `wait_threads` and `read_thread` for each matching fresh reply. Pass only that JSON to `python3 -B "$helper" bind "$key" --thread "$thread"` via stdin. Never synthesize a reply. A sent message, timeout, path mismatch or failed check cannot complete setup.
+
+Before `python3 -B "$helper" finish` recheck all bound chats' IDs, hosts and paths. If the selected branch lacks Spec Kit, preview `speckit-manager --product "$original_product" --setup-session`, append `--apply` for authorized setup, then retry `finish`. A source install can use `python3 install.py` from the Manager clone. Never overwrite changes or copy product documents between branches.
+
+Require `python3 -B "$helper" check` to succeed. Summarize language, manager titles, whether each chat was created, reused or forked, selected paths and bases. Stop. Offer `$coordinator-constitution` separately.

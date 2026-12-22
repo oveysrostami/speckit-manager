@@ -40,10 +40,14 @@ def initialize(product, projects, thread=COORD, script=SETUP):
 
     command("begin", "--language", "فارسی")
     command("select", "@product", "--current")
+    choices = {"@product": {"existing": "@self"}}
+    for name, root in projects.items():
+        command("select", name, "--current")
+        choices[name] = {"existing": "manager-" + name, "cwd": str(root)}
+    targets = command("plan", reply=choices)["targets"]
     command("bind", "@product", "--thread", "@self")
     for name, root in projects.items():
         manager = "manager-" + name
-        choice = command("select", name, "--current")
-        reply = call(root, "probe", choice["challenge"], thread=manager, script=script)
+        reply = call(root, "probe", targets[name]["challenge"], thread=manager, script=script)
         command("bind", name, "--thread", manager, reply=reply)
     return command("finish")

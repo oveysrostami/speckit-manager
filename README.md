@@ -13,7 +13,7 @@ SpecKit Manager is an independent set of Codex skills and an installer built on 
 You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.11+ and Codex. The packaged command brings [Specify CLI](https://github.github.io/spec-kit/installation.html) 1.4.8 into its isolated tool environment. Initial setup needs network access. The examples below use a POSIX shell.
 
 ```bash
-uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.2.0
+uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.3.0
 speckit-manager --version
 ```
 
@@ -47,9 +47,17 @@ $coordinator init
 ```
 
 1. Choose a conversation language.
-2. Select a responsible chat and either the current checkout or a new worktree **for every repository, including product**. You can use the current Coordinator chat for the original product checkout.
-3. For each new worktree choose a base from the local and live remote branches. Codex creates a [managed worktree](https://developers.openai.com/codex/app/worktrees/) with a new chat after you explicitly authorize it. The selected branch needs a commit. For an empty product repository choose the current checkout.
-4. Authorize the access checks. Each manager initializes its role by replying from the assigned checkout. Coordinator verifies the chat, location, access and starting commit. It prepares any missing Spec Kit files in the selected worktrees after all checks pass. No automatic fallback to a different checkout.
+2. Choose **active branch or new worktree** for every repository, including product. Give one answer for all or choose separately. Sending chat links leaves this question open.
+3. For each new worktree, select a base from the list of local and live remote branches. If there is no commit to start from, choose the current checkout or wait for a base.
+4. Decide whether Coordinator should **create manager chats** or you will **supply existing chats**. You can mix the two. Only the second option needs a link, ID or unambiguous title. You can select the Coordinator itself for the current product checkout.
+5. Authorize the requested chat operations and access checks. Each manager replies from its assigned checkout. Coordinator verifies the chat, path, access and starting commit before preparing any missing Spec Kit files.
+
+| Checkout | Create a manager | Supply an existing chat |
+| --- | --- | --- |
+| Active branch | Open a new chat in the project | Use that chat in the current checkout |
+| New worktree | Create a chat and a [Codex worktree](https://developers.openai.com/codex/app/worktrees/) from the selected branch | Fork the supplied chat into a Codex worktree and use the child |
+
+The Codex fork action has no branch selector. If needed, Coordinator switches only the clean, detached new worktree from the source commit to your chosen revision. The original checkout stays untouched. If the requested setup cannot be verified, init stops and explains why.
 
 The original chat coordinates the session. Work goes to the selected paths. A new worktree starts from the chosen revision, so uncommitted product documents or local settings may be absent. Commit the documents you need before selecting a branch. Setup does not copy them between checkouts.
 
@@ -96,12 +104,12 @@ Product approval and permission to implement are separate. Each affected project
 
 Setup uses the host-provided `CODEX_THREAD_ID` and Codex Desktop chat tools. Each chat needs access to its selected checkout and the setup helper in the original product repository. If a required host capability is unavailable, setup stays incomplete. Sending assignments requires permission beyond the setup check. There is no background service.
 
-## Upgrade from 0.1.0
+## Upgrade from 0.1.0 or 0.2.0
 
 Update the CLI, then refresh the installed skills in the original product repo. Existing project mappings are preserved. Review the preview before applying.
 
 ```bash
-uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.2.0
+uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.3.0
 speckit-manager --product ./product
 speckit-manager --product ./product --apply
 ```

@@ -9,7 +9,7 @@ The original product repository hosts Manager commands. Stay the user's single p
 
 ## Required chat check
 
-The only exception is an explicit `$coordinator init` or a reply continuing its unfinished setup. Follow [setup](references/init.md) for that route. Never run constitution review as part of setup.
+The only exception is an explicit `$coordinator init` or a reply continuing its unfinished setup. Read [setup](references/init.md) for every setup turn. Ask separately about language, checkout and branch for **every repo**, then whether to create chats or accept user-provided ones. A link never selects a checkout. Wait for a successful `plan` before creating, forking, messaging or binding any chat. Never run constitution review as part of setup.
 
 For **every** other Manager request, including direct skills, status, feedback, approvals and resumption, first run this from the original product root with the host's unmodified thread environment.
 

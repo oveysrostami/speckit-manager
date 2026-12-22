@@ -58,6 +58,13 @@ def branches(root):
     return {"branches": refs, "unavailable_remotes": failed}
 
 
+def active_branch(root):
+    if not root.is_dir():
+        return {"unavailable": True}
+    return {"branch": git(root, "symbolic-ref", "-q", "--short", "HEAD", optional=True) or None,
+            "head": git(root, "rev-parse", "--verify", "HEAD", optional=True) or None}
+
+
 def worktrees(root):
     return [str(Path(part[9:]).resolve())
             for part in git(root, "worktree", "list", "--porcelain", "-z").split("\0")
@@ -113,6 +120,9 @@ def checkout(source, entry, starting):
             "Wrong Git repository. " + INIT)
     if entry["mode"] == "current":
         require(root == source, "Expected the existing checkout")
+        if starting and "active" in entry:
+            require(active_branch(root)["branch"] == entry["active"]["branch"],
+                    "Active branch changed. Ask again before binding.")
     else:
         target_top, target_common = git_paths(root)
         require(entry["mode"] == "worktree" and common == target_common and top and target_top
@@ -176,20 +186,131 @@ def active_roots(product):
 
 
 def select(source, args):
-    entry = {"mode": "current", "challenge": secrets.token_hex(16)}
     if args.current:
         require(not args.commit, "A current checkout has no starting revision")
-        return entry
+        require(source.is_dir(), f"Missing checkout: {source}")
+        return {"mode": "current", "active": active_branch(source)}
     refs = branches(source)["branches"]
     require(args.commit and refs.get(args.branch) == args.commit, "Unknown or moved branch. List again.")
-    entry.update(mode="worktree", branch=args.branch, commit=args.commit, previous=worktrees(source))
-    return entry
+    return {"mode": "worktree", "branch": args.branch, "commit": args.commit}
+
+
+def next_step(roots, targets):
+    if set(targets) != set(roots):
+        return "select"
+    if any("action" not in entry for entry in targets.values()):
+        return "plan"
+    return "bind" if any("thread" not in entry for entry in targets.values()) else "finish"
+
+
+def ensure_commit(root, entry):
+    """Make a live remote revision available without moving any local refs."""
+    base, ref = entry["commit"], entry["branch"]
+    if git(root, "rev-parse", "--verify", base + "^{commit}", optional=True):
+        return
+    require(ref.startswith("refs/remotes/"), "Selected commit is unavailable")
+    remote, branch = ref.removeprefix("refs/remotes/").split("/", 1)
+    git(root, "fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
+        "--refmap=", "--", remote, "refs/heads/" + branch)
+    require(git(root, "rev-parse", "--verify", base + "^{commit}", optional=True) == base,
+            "Selected commit is unavailable. List branches again.")
+
+
+def plan_managers(roots, targets, choices):
+    """Only issue probes and native call parameters once every selection is explicit."""
+    require(next_step(roots, targets) == "plan", "Select every checkout before planning chats")
+    missing = {k for k, v in targets.items() if "action" not in v}
+    require(isinstance(choices, dict) and set(choices) == missing,
+            f"Choose create or existing for each unplanned repository: {sorted(missing)}")
+    used = {v.get("source") for v in targets.values()} | {v.get("thread") for v in targets.values()}
+    for name in sorted(missing):
+        root, entry, choice = roots[name], targets[name], choices[name]
+        new = entry["mode"] == "worktree"
+        require(isinstance(choice, dict), f"Missing chat choice for {name}")
+        if new:
+            require(branches(root)["branches"].get(entry["branch"]) == entry["commit"],
+                    f"Branch moved for {name}. Ask for its base again.")
+            entry["previous"] = worktrees(root)
+        else:
+            require(active_branch(root)["branch"] == entry["active"]["branch"],
+                    f"Active branch changed for {name}. Ask again.")
+        if set(choice) == {"create"}:
+            project = choice["create"]
+            require(isinstance(project, str) and project.strip(), "Expected a verified Codex project ID")
+            environment = {"type": "local"}
+            if new:
+                branch = entry["branch"].split("/", 2)[2]
+                # Live remote heads can be missing or out of date in this clone.
+                if git(root, "rev-parse", "--verify", "--end-of-options",
+                       branch + "^{commit}", optional=True) != entry["commit"]:
+                    ensure_commit(root, entry)
+                    branch = entry["commit"]
+                environment = {"type": "worktree", "startingState": {
+                    "type": "branch", "branchName": branch, "onMissing": "error"}}
+            entry.update(action="create_thread", target={
+                "type": "project", "projectId": project, "environment": environment})
+        else:
+            source = choice.get("existing")
+            require(isinstance(source, str) and source.strip() and source not in used,
+                    "Supply a distinct existing chat for each repository")
+            used.add(source)
+            if source == "@self":
+                require(name == PRODUCT and not new and set(choice) == {"existing"},
+                        "Only the current product checkout can use @self")
+            else:
+                require(set(choice) == {"existing", "cwd"}
+                        and (digest(source) != identity() or (new and name == PRODUCT)),
+                        "Supply the source chat ID and its verified directory")
+                cwd = Path(choice["cwd"])
+                require(cwd.is_absolute(), "Expected an absolute source chat directory")
+                cwd = cwd.resolve(strict=True)
+                if new:
+                    top, common = git_paths(root)
+                    parent_top, parent_common = git_paths(cwd)
+                    require(top and parent_top and common == parent_common
+                            and cwd.relative_to(parent_top) == root.relative_to(top),
+                            f"Wrong source chat repository for {name}")
+                    entry["source_head"] = active_branch(cwd)["head"]
+                else:
+                    require(cwd == root, f"Wrong source chat directory for {name}")
+            entry.update(action="fork_thread" if new else "reuse", source=source)
+        entry["challenge"] = secrets.token_hex(16)
+
+
+def prepare_fork(source, entry, args):
+    """Check the native child. Only its clean detached checkout may change base."""
+    require(entry["action"] == "fork_thread" and "thread" not in entry, "Expected an unbound fork")
+    require(args.thread.strip() and args.thread not in (entry["source"], "@self")
+            and digest(args.thread) != identity(), "Expected the new child chat")
+    require(args.cwd.is_absolute(), "Expected the fork's absolute directory")
+    root = args.cwd.resolve(strict=True)
+    _, common = git_paths(source)
+    checkout(source, {**entry, "path": str(root), "common": str(common)}, starting=False)
+    require(entry.get("child", args.thread) == args.thread and entry.get("child_path", str(root)) == str(root),
+            "A different fork is already pending")
+    base, ref = entry["commit"], entry["branch"]
+    head = git(root, "rev-parse", "HEAD")
+    if head != base:
+        require(head == entry["source_head"] and not git(root, "branch", "--show-current"),
+                "Unexpected fork revision or attached branch. Leave it untouched.")
+        require(not git(root, "status", "--porcelain", "--untracked-files=all"),
+                "Fork contains changes. Leave it untouched.")
+        require(branches(source)["branches"].get(ref) == base, "Selected branch changed. List again.")
+        ensure_commit(root, entry)
+        git(root, "switch", "--detach", "--no-overwrite-ignore", base)
+    require(git(root, "rev-parse", "HEAD") == base, "Fork does not match the selected base")
+    entry.update(child=args.thread, child_path=str(root))
 
 
 def bind(source, entry, args):
     require("thread" not in entry, "Already bound. Select again before changing a manager.")
+    if entry["action"] == "reuse":
+        require(args.thread == entry["source"], "Expected the supplied manager chat")
+    if entry["action"] == "fork_thread":
+        require(args.thread == entry.get("child"), "Verify the forked chat first")
     if args.thread == "@self":
-        require(args.name == PRODUCT and entry["mode"] == "current", "Only the current product can use @self")
+        require(args.name == PRODUCT and entry["mode"] == "current" and entry["action"] == "reuse",
+                "Only an explicitly selected current product manager can use @self")
         reply = probe(Path.cwd(), entry["challenge"])
     else:
         require(args.thread.strip() and digest(args.thread) != identity(), "Choose a separate manager chat")
@@ -198,6 +319,7 @@ def bind(source, entry, args):
     require(reply.get("challenge") == entry["challenge"], "Stale chat reply")
     require(isinstance(reply.get("path"), str) and Path(reply["path"]).is_absolute(),
             "Expected the manager chat's absolute checkout path")
+    require(reply["path"] == entry.get("child_path", reply["path"]), "Wrong fork checkout")
     require(reply == {**probe(Path(reply["path"]), entry["challenge"]), "chat": reply["chat"]},
             "Chat access or checkout changed. Probe again.")
     entry.update(thread=args.thread, path=reply["path"], common=reply["common"])
@@ -224,11 +346,18 @@ def run(args):
         data = {"controller": controller, "map": key, "ready": False,
                 "language": args.language.strip(), "targets": {}}
         save(path, data)
-        return {"controller": controller, "repositories": {k: str(v) for k, v in roots.items()}}
+        return {"controller": controller, "next": "select",
+                "repositories": {k: {"path": str(v), **active_branch(v)} for k, v in roots.items()}}
     data = load(path, key, ready=False)
+    targets = data["targets"]
     if args.action == "pending":
+        return {**data, "next": next_step(roots, targets)}
+    if args.action == "plan":
+        plan_managers(roots, targets, json.load(sys.stdin))
+        save(path, data)
         return data
     if args.action == "finish":
+        require(next_step(roots, targets) == "finish", "Complete checkout and chat selection first")
         validated(roots, data, controller)
         data["ready"] = True
     else:
@@ -238,9 +367,12 @@ def run(args):
             return branches(source)
         if args.action == "select":
             data["targets"][args.name] = select(source, args)
-        elif args.action == "bind":
-            require(args.name in data["targets"], "Select the checkout first")
-            bind(source, data["targets"][args.name], args)
+        else:
+            require(next_step(roots, targets) == "bind", "Select all checkouts and plan the managers first")
+            if args.action == "prepare-fork":
+                prepare_fork(source, targets[args.name], args)
+            else:
+                bind(source, targets[args.name], args)
     save(path, data)
     return data if data["ready"] else data["targets"][args.name]
 
@@ -249,7 +381,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("begin").add_argument("--language", required=True)
-    for name in ("pending", "finish", "check"):
+    for name in ("pending", "plan", "finish", "check"):
         commands.add_parser(name)
     commands.add_parser("probe").add_argument("challenge")
     worker = commands.add_parser("worker")
@@ -263,6 +395,10 @@ def main():
     mode.add_argument("--current", action="store_true")
     mode.add_argument("--branch")
     choice.add_argument("--commit")
+    fork = commands.add_parser("prepare-fork")
+    fork.add_argument("name")
+    fork.add_argument("--thread", required=True)
+    fork.add_argument("--cwd", type=Path, required=True)
     manager = commands.add_parser("bind")
     manager.add_argument("name")
     manager.add_argument("--thread", required=True)
