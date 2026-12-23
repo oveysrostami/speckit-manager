@@ -17,18 +17,24 @@ sys.path.insert(0, str(SOURCE / SKILLS / "coordinator/scripts"))
 from chat_setup import CORE, EXTENSIONS, PRODUCT, session
 from workspace import CONFIG, read_config, require as check, validate_workspace
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"
 LOCAL = ("product-interview", "coordinator", "coordinator-constitution", "cordinator-constituation")
 METADATA = {Path(".specify/extensions.yml"), Path(".specify/extensions/.registry")}
 # Allow upgrades of exact distributed files only, keeping local edits intact.
 PREVIOUS = {
+    SKILLS / "coordinator/references/dependencies.md": {
+        "468058c5c021aa4a0a9b744a87f21cc10ddb1e01a0d80493fcca0deae6a723b5",
+    },
     SKILLS / "coordinator/scripts/dependencies.py": {
+        "50cdcee992319cb3bb3102f978f514e6235d49efd45ae06d2e6a23b3bb0fcd2b",
         "25a43db8a4186286b9bfc99dac3d663283f31500b9b52c22586ea034714d18c0",
     },
     SKILLS / "coordinator/scripts/dispatch.py": {
+        "d063f4e7587f5893cf3ab7fb7ef4b4add2978fde96006f1d6255898ae2850cee",
         "d30d8607391085d0e37b678604c00507d087842ff002c4b470f2dd83ffb0ef35",
     },
     SKILLS / "coordinator/SKILL.md": {
+        "68c1fee26c13f8fb980a651dbaab8f6fcc8d88738ca511ea9cd286eefa1db4ea",
         "695a01c50134de3a69bde9bf73868015b61bcb791e287d121081c876a2a79d24",
         "3ec803e91e1444ce9e9b99ff163f65e75613509d75035628a274c6d41c80af46",
         "de70eaca8ebe08a172de344e4874ee92b5ce95b24943827864626733da80f1fa",
@@ -36,24 +42,29 @@ PREVIOUS = {
         "cdcf4c6ecf136888aaf5b43f18bed785a6e9645ee929e99e59ebe93af039c722",
     },
     SKILLS / "coordinator/references/bug.md": {
+        "a89b62a82c33321929cdbbd4afbc2ed139f4cfc9407f27302157ab8b3b1f49f3",
         "caca342f093b5c650d5779c9b9f33b08a55f6bc2fc020a556ef77fd16f929b46",
     },
     SKILLS / "coordinator/references/chats.md": {
+        "767444887f9f5b46591b53c5a7b0fe467b1871f1905965bb0a4b83499ad965c2",
         "37e389415c6bc6d29745c47587d8ea7a51e3e67a177b954bfdbd993fee2ebec9",
         "57683d22db47d748c9814267f45e045189c7b5a0eeda2d416338517e8ae46188",
         "e81c54ed9cde8b00313e35504092c13b6334e02d604c082375cf1d14b98ed027",
     },
     SKILLS / "coordinator/references/delivery.md": {
+        "85d695c9ce8b5db98539f9c1defe9cf5b2644bf05916371b3ab0c1182cc49eab",
         "d65dab7b620e3d5190fe3344f891497d2228227c1660335fbfd3f06a4bcc6fac",
         "0bd949d35471055b242c98909f9d914c5685dc4a9eb604a07076c6250134afc9",
         "a54aa238bb671a141a12970dda139316e82f8a78b7dd0f0129dd4145b6192e89",
         "9c035027c15d4ee370b13f6a24e803535345778533a112ee2e1bd06fdad9e49f",
     },
     SKILLS / "coordinator/references/init.md": {
+        "9dbabdce90281964b0b182fcaa03a30bceffa60c53d02663e73471d060923a69",
         "89800850a6dcd3d6b1f6a70a62d4a7bf82172cd2c5691a6deb3e5c69e229928d",
         "89fa432e5b87632926f1803de4efac0da7bda5567831aa234bfbf4bf31882dbb",
     },
     SKILLS / "coordinator/scripts/chat_setup.py": {
+        "11be89235383f80debe060d452f8a6478a49d622e17b3e8aaafbea8d50a95d3c",
         "decd8aa1e4ae9941a33887349ccf3fe3ad87369d1c05cb10c9ebbc1594c354fe",
     },
     SKILLS / "coordinator/scripts/constitution.py": {
@@ -254,7 +265,7 @@ def main():
         if args.setup_session:
             print("Finish the pending init in this chat.")
         else:
-            print("Open the product repo in Codex and run $coordinator init in each new chat.")
+            print("Resume existing deliveries in the same chat. Run $coordinator init in each new chat.")
     else:
         print(f"Preview only. {len(changes)} file changes. Add --apply to install.")
 

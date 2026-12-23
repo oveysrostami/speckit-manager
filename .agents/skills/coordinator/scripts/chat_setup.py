@@ -164,7 +164,8 @@ def validated(roots, data, controller, *, setup=False):
                 (name == PRODUCT and entry["mode"] == "current" and thread == "@self")),
                 "Use one distinct manager chat per repository")
         seen.add(chat)
-        root = checkout(source, entry, starting=not data["ready"])
+        root = checkout(source, entry, starting=not data["ready"] and
+                        data.get("repairing", name) == name and not entry.get("retained"))
         if not setup:
             installed(root, name == PRODUCT)
     if any(item["mode"] == "worktree" for item in targets.values()):
@@ -177,6 +178,16 @@ def session(product, *, setup=False, controller=None):
     controller = controller or identity()
     roots, key, path = context(product, controller)
     return validated(roots, load(path, key, ready=not setup), controller, setup=setup)
+
+
+def verify_host(entry, thread):
+    """Compare observed Codex metadata with the binding, without messaging the manager."""
+    require(thread["id"] == entry["thread"] and thread["hostId"] == "local"
+            and Path(thread["cwd"]).is_absolute() and str(Path(thread["cwd"]).resolve()) == entry["path"],
+            "Wrong chat, host or worktree. Check this binding.")
+    require(not any(thread.get(k) for k in ("archived", "isArchived", "deleted", "isDeleted"))
+            and thread.get("status", {}).get("type") not in ("archived", "deleted", "unavailable"),
+            "Manager unavailable. Repair only this binding.")
 
 
 def active_roots(product):
@@ -225,13 +236,15 @@ def plan_managers(roots, targets, choices):
     used = {v.get("source") for v in targets.values()} | {v.get("thread") for v in targets.values()}
     for name in sorted(missing):
         root, entry, choice = roots[name], targets[name], choices[name]
-        new = entry["mode"] == "worktree"
+        new = entry["mode"] == "worktree" and not entry.get("retained")
+        if entry.get("retained"):
+            root = Path(entry["path"])
         require(isinstance(choice, dict), f"Missing chat choice for {name}")
         if new:
             require(branches(root)["branches"].get(entry["branch"]) == entry["commit"],
                     f"Branch moved for {name}. Ask for its base again.")
             entry["previous"] = worktrees(root)
-        else:
+        elif not entry.get("retained"):
             require(active_branch(root)["branch"] == entry["active"]["branch"],
                     f"Active branch changed for {name}. Ask again.")
         if set(choice) == {"create"}:
@@ -323,7 +336,9 @@ def bind(source, entry, args):
     require(reply == {**probe(Path(reply["path"]), entry["challenge"]), "chat": reply["chat"]},
             "Chat access or checkout changed. Probe again.")
     entry.update(thread=args.thread, path=reply["path"], common=reply["common"])
-    checkout(source, entry, starting=True)
+    if entry.get("retained"):
+        require(entry["path"] == entry["retained"], "Keep the verified worktree")
+    checkout(source, entry, starting=not entry.get("retained"))
 
 
 def run(args):
@@ -339,7 +354,10 @@ def run(args):
         raise ValueError("This worker chat is not initialized for this checkout. " + INIT)
     controller = identity()
     if args.action == "check":
-        return session(product)
+        data = session(product)
+        return {"language": data["language"], "targets": {
+            name: {k: entry[k] for k in ("thread", "path", "role", "mode") if k in entry}
+            for name, entry in data["targets"].items()}}
     roots, key, path = context(product, controller)
     if args.action == "begin":
         require(args.language.strip(), "Ask for the conversation language")
@@ -348,6 +366,21 @@ def run(args):
         save(path, data)
         return {"controller": controller, "next": "select",
                 "repositories": {k: {"path": str(v), **active_branch(v)} for k, v in roots.items()}}
+    if args.action == "repair":
+        data = load(path, key, ready=True)
+        require(args.name in roots, "Unknown repository")
+        data.setdefault("sessionKey", data["targets"][PRODUCT]["challenge"])
+        data.update(ready=False, repairing=args.name)
+        entry = data["targets"][args.name]
+        if args.reselect:
+            del data["targets"][args.name]
+        else:
+            checkout(roots[args.name], entry, starting=False)
+            entry["retained"] = entry["path"]
+            for field in ("action", "thread", "source", "child", "child_path", "challenge", "target"):
+                entry.pop(field, None)
+        save(path, data)
+        return {"next": next_step(roots, data["targets"]), "repairing": args.name}
     data = load(path, key, ready=False)
     targets = data["targets"]
     if args.action == "pending":
@@ -359,9 +392,15 @@ def run(args):
     if args.action == "finish":
         require(next_step(roots, targets) == "finish", "Complete checkout and chat selection first")
         validated(roots, data, controller)
+        data.pop("repairing", None)
+        config = read_config(product)
+        for name, entry in targets.items():
+            entry["role"] = ("product" if name == PRODUCT else
+                             config["projects"][name].get("role", name))
         data["ready"] = True
     else:
         require(args.name in roots, "Choose a configured repository")
+        require(data.get("repairing", args.name) == args.name, "Repair only the selected binding")
         source = roots[args.name]
         if args.action == "branches":
             return branches(source)
@@ -381,6 +420,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("begin").add_argument("--language", required=True)
+    repair = commands.add_parser("repair")
+    repair.add_argument("name")
+    repair.add_argument("--reselect", action="store_true")
     for name in ("pending", "plan", "finish", "check"):
         commands.add_parser(name)
     commands.add_parser("probe").add_argument("challenge")

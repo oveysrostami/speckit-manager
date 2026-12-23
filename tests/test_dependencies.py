@@ -1,6 +1,6 @@
 """End-to-end coordinator commands with independent local repositories and simulated Codex turns."""
 import hashlib
-import shlex
+import json
 
 from test_dispatch import DispatchFixture, STEPS, SOL
 
@@ -8,7 +8,7 @@ API = {"producer": "backend", "stage": "plan", "artifact": "wallet",
        "consumer": "frontend", "required_before": "plan"}
 INTEGRATION = {"producer": "backend", "task": "T002",
                "consumer": "frontend", "required_before_task": "T006"}
-CONTRACT = "specs/001/contracts/wallet.yaml"
+CONTRACT = "specs/021-api/contracts/wallet.yaml"
 
 
 class DependencyTest(DispatchFixture):
@@ -19,7 +19,7 @@ class DependencyTest(DispatchFixture):
         return self.invoke("record", "order", repo, data=self.reply(self.prepare(stage, repo), **extra))
 
     def task_path(self, repo):
-        return self.projects[repo] / "tasks.md"
+        return self.docs(repo) / "tasks.md"
 
     def to_implementation(self):
         self.start()
@@ -29,7 +29,7 @@ class DependencyTest(DispatchFixture):
             text = ("- [ ] T003 [P] Render using mock\n- [ ] T006 Live test\n" if repo == "frontend"
                     else "- [ ] T002 Expose API\n- [ ] T008 Update docs\n")
             self.task_path(repo).write_text(text)
-            self.finish(repo, "tasks", taskFile="tasks.md")
+            self.finish(repo, "tasks", taskFile=self.feature(repo) + "/tasks.md")
             self.finish(repo, "analyze", outcome="clean", findingCount=0)
         return self.invoke("update", "order", data={"dependencies": [INTEGRATION]})
 
@@ -37,7 +37,7 @@ class DependencyTest(DispatchFixture):
         path = self.task_path(repo)
         path.write_text(path.read_text().replace("[ ] " + task, "[X] " + task))
 
-    def test_contract_handoff_changes_and_transitive_reopen(self):
+    def test_contract_handoff_and_editorial_review(self):
         review = {"producer": "frontend", "stage": "plan", "consumer": "backend", "required_before": "tasks"}
         self.start(API, review)
         for repo in self.projects:
@@ -61,37 +61,32 @@ class DependencyTest(DispatchFixture):
         self.assertTrue(state["next"]["frontend"]["ready"])
         self.prepare("tasks", "backend", ok=False)
         front = self.prepare("plan")
-        self.assertIn(str(path), front["prompt"])
-        self.assertIn(hashlib.sha256(path.read_bytes()).hexdigest(), front["prompt"])
-        command = shlex.split(front["prompt"].splitlines()[1])[3:]
-        path.write_text("openapi: 3.1.1")
-        self.invoke(*command, thread="manager-frontend", cwd=self.projects["frontend"], ok=False)
-        self.invoke("record", "order", "frontend", data=self.reply(front), ok=False)
-        self.invoke("reopen", "order", "plan", "backend", ok=False)
-        self.invoke("record", "order", "frontend", data=self.reply(front, status="blocked"))
-        self.invoke("reopen", "order", "plan", "backend")
-        self.finish("backend", "plan", artifacts={"wallet": CONTRACT})
-        self.finish("frontend", "plan")
-        path.write_text("openapi: 3.2.0")
-        state = self.invoke("status", "order")
-        self.assertIn("frontend:plan", state["stale"])
-        self.assertIn("backend:plan", state["stale"])
-        self.prepare("tasks", ok=False)
-        state = self.invoke("reopen", "order", "plan", "backend")
-        self.assertIn("frontend:plan", state["invalidated"])
-        self.assertNotIn("frontend:clarify", state["invalidated"])
-        self.assertTrue(state["next"]["backend"]["ready"])
+        self.assertEqual(front["prompt"], "$speckit-plan")
+        inputs = self.active()["scope"]["inputs"]
+        self.assertIn(str(path), inputs[0])
+        self.assertIn(hashlib.sha256(path.read_bytes()).hexdigest(), inputs[0])
+        path.write_text("openapi: 3.1.0\n# Documentation")
+        state = self.invoke("record", "order", "frontend", data=self.reply(front))
+        self.assertEqual(state["next"]["frontend"]["stage"], "tasks")
+        self.assertEqual(state["changed"][0]["path"], CONTRACT)
         self.assertFalse(state["next"]["frontend"]["ready"])
+        self.prepare("tasks", ok=False)
+        state = self.invoke("impact", "order", "backend", data={
+            "kind": "editorial", "stage": "plan", "artifact": "wallet",
+            "sha256": state["changed"][0]["sha256"], "evidence": "Comment only"})
+        self.assertFalse(state["invalidated"])
+        self.assertTrue(state["next"]["frontend"]["ready"])
+        self.assertTrue(state["next"]["backend"]["ready"])
 
     def test_partial_implementation_task_barrier_and_convergence(self):
         state = self.to_implementation()
         frontend, backend = "frontend", "backend"
         self.assertEqual(state["next"][frontend]["readyTasks"], ["T003"])
         self.assertEqual(state["next"][frontend]["blockedTasks"], {"T006": ["backend:T002"]})
-        self.invoke("prepare", "order", "implement", frontend, "--tasks", "T006", data="test", ok=False)
+        self.prepare("implement", tasks=["T006"], ok=False)
         call = self.prepare("implement")
-        self.assertIn("T003", call["prompt"])
-        self.assertNotIn("T006", call["prompt"])
+        self.assertEqual(call["prompt"], "$speckit-implement")
+        self.assertEqual(self.active()["scope"]["tasks"], ["T003"])
         self.assertEqual(call["model"], SOL["model"])
         self.invoke("record", "order", frontend, data=self.reply(call), ok=False)
         self.check(frontend, "T003")
@@ -102,14 +97,14 @@ class DependencyTest(DispatchFixture):
         self.invoke("record", "order", frontend, data=self.reply(call))
         self.prepare("implement", ok=False)
         self.prepare("converge", ok=False)
-        api = self.invoke("prepare", "order", "implement", backend, "--tasks", "T002", data="API")
+        api = self.prepare("implement", backend, tasks=["T002"])
         self.check(backend, "T002")
         self.prepare("implement", ok=False)  # A checkbox alone is insufficient.
         state = self.invoke("record", "order", backend, data=self.reply(api))
         self.assertEqual(state["next"][frontend]["readyTasks"], ["T006"])
         self.assertEqual(state["next"][backend]["readyTasks"], ["T008"])
         test = self.prepare("implement")
-        self.assertNotIn("T003", test["prompt"])
+        self.assertEqual(self.active()["scope"]["tasks"], ["T006"])
         self.check(frontend, "T006")
         self.invoke("record", "order", frontend, data=self.reply(test))
         convergence = self.prepare("converge")

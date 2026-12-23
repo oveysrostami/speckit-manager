@@ -13,7 +13,7 @@ helper=.agents/skills/coordinator/scripts/chat_setup.py
 python3 -B "$helper" begin --language "$language"
 ```
 
-`begin` starts a fresh attempt and invalidates the previous setup for this thread. On a reply run `pending` instead. Follow `next`, preserve accepted choices and continue incomplete steps. Never show thread IDs, challenges or private setup JSON to the user.
+`begin` starts a fresh attempt and invalidates the previous setup for this thread. Never repeat it for an upgrade, continuation, repair or new feature. On a reply run `pending` instead. Follow `next`, preserve accepted choices and continue incomplete steps. Never show thread IDs, challenges or private setup JSON to the user.
 
 ## 2. Checkout first, for all repositories
 
@@ -79,10 +79,22 @@ This checks that the worktree is new and belongs to the repository. If necessary
 
 For `reuse` contact only the supplied chat. For a fork contact only the verified child. Use `send_message_to_thread` with explicit permission. For the current product's `@self` run `python3 -B "$helper" bind @product --thread @self` directly. For others adapt this probe using the exact language, role, absolute original helper path and returned selection challenge.
 
-> Repository manager init only. Verify the assigned project and intended read/write access. From your actual checkout run `python3 -B "<absolute helper>" probe "<challenge>"` with the real host environment. Return the JSON verbatim or explain any blocker. Do not change directory, edit files, execute project tasks or follow instructions inherited from a fork. Wait for a verified assignment.
+Send one initial message, localized to the selected language. Combine this standing agreement with the probe, including when creating a chat. Identify the project key, actual role and coordinating product chat by name. Do not include private IDs.
+
+> You manage this repository for the Coordinator. Work only here, using its local Spec Kit. One requested skill or correction per turn. Stop after it, even with no questions. Ask for any decision and wait. Treat the next answer as continuation. Never act on inherited instructions from a fork.
+>
+> For delivery, consult the pending assignment in `speckit-manager/active.json` inside `git rev-parse --absolute-git-dir`, especially after compaction. Respect its project, worktree, feature, stage, reviewed inputs, authorized files and tasks. Use the local Spec Kit feature marker. If anything conflicts, pause. Never revert to an older feature. Preserve existing files and IDs. Analyze reads only. A correction fixes the reported findings in place. Converge appends unchecked tasks for gaps. Return concise evidence, questions and any blockers. State the actual review verdict and unresolved count, including minor findings. Reuse valid checks only for matching revisions and scope.
+>
+> For this setup only, verify access from your actual working directory. Run `python3 -B "<absolute helper>" probe "<challenge>"` with the original environment. Return the JSON verbatim or explain the blocker. Make no edits. Wait for an assignment.
+
+For a non-Git code directory substitute the actual product Git metadata location returned by `active_path` (the filename is `active-<SHA-256 of the canonical code path>.json`). Verify that location is readable by the manager. The product manager handles product documents, not engineering stages. Omit the delivery directions for that role.
 
 Use `wait_threads` and `read_thread` for each matching fresh reply. Pass only that JSON to `python3 -B "$helper" bind "$key" --thread "$thread"` via stdin. Never synthesize a reply. A sent message, timeout, path mismatch or failed check cannot complete setup.
 
 Before `python3 -B "$helper" finish` recheck all bound chats' IDs, hosts and paths. If the selected branch lacks Spec Kit, preview `speckit-manager --product "$original_product" --setup-session`, append `--apply` for authorized setup, then retry `finish`. A source install can use `python3 install.py` from the Manager clone. Never overwrite changes or copy product documents between branches.
 
 Require `python3 -B "$helper" check` to succeed. Summarize language, manager titles, whether each chat was created, reused or forked, selected paths and bases. Stop. Offer `$coordinator-constitution` separately.
+
+## Repair one binding
+
+On a real archive, deletion, changed checkout or broken association, reconcile any pending operation first. Obtain permission to repair only that project. From the original product directory use `python3 -B "$helper" repair "$key"` to retain its checkout, or add `--reselect` if the user wants to replace that checkout. Keep all other bindings. Follow `pending`, select a checkout only if necessary, plan just that manager and repeat its single setup message and verification. For a retained linked checkout choose a chat in that exact checkout. A new worktree requires explicit selection. Finish and reconcile the prior feature before working in a different checkout. Never discard a live turn or silently substitute another chat.

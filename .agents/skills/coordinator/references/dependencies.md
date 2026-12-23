@@ -21,10 +21,10 @@ If the provider needs consumer decisions first, add a rule from consumer Clarify
 
 ## Pass a reviewed artifact
 
-1. Include each required output name and expectations in the provider's scoped input. For an HTTP API inspect endpoints, request and response fields, types, validation, nullability, authorization, errors and examples against the approved behavior. Use the project's contract format, such as OpenAPI. Check external references too. Register separate named files for schemas that can change independently.
+1. Identify the required outputs in Specify and the assignment state. For an HTTP API inspect endpoints, request and response fields, types, validation, nullability, authorization, errors and examples against the approved behavior. Use the project's contract format, such as OpenAPI. Check external references too. Register separate named files for schemas that can change independently.
 2. On a successful producer `record` include `"artifacts":{"wallet-api":"specs/001-wallet/contracts/wallet.yaml"}` alongside the normal reply fields. Supply exactly the named files for this stage, relative to that project's selected directory. The helper checks the files and records their hashes. Review semantics yourself.
-3. Consumer messages include the reviewed paths and hashes. Require the consumer to check the same revision and report gaps before coding. Relay corrections to the owner. Never silently create a competing contract or guess missing fields.
-4. Read `stale` on every status. A changed or missing input blocks dependent results, even if a message was already issued. Resolve outstanding turns, record blockers truthfully, then `reopen RUN plan backend` for a changed provider Plan. Reopening clears dependent receipts transitively. Inspect `invalidated` and review existing work before reissuing affected assignments. Never reset files or repeat edits blindly.
+3. The consumer's local assignment contains reviewed paths and hashes. Verify the same version before use. A reviewed API can release the consumer immediately while producer tests continue. Gate a live test separately on the actual service or environment. Split local preparation, joint execution and acceptance to avoid cycles.
+4. A changed checksum requests a focused diff review. While undecided, hold new work requiring that input. Preserve all existing receipts and collect in-flight results.
 
 ## Schedule implementation work
 
@@ -40,4 +40,22 @@ When recording Tasks, include `"taskFile":"specs/002-wallet/tasks.md"` with the 
 - Consult `next[PROJECT]` for `stage`, `ready`, `waiting`, `readyTasks` and `blockedTasks`. A pending turn needs reconciliation. Resume a question or blocker only with its resolution. Independent work can continue. For instance the UI may use a mock while the live integration task waits for the provider endpoint.
 - Use `prepare RUN implement PROJECT --tasks T003 T004` to assign a safe subset of ready IDs. Omitting `--tasks` selects all currently ready IDs. Respect native phase order, checklist gates, tests and local prerequisites. The worker must stop at the batch boundary. If local rules conflict, report a blocker.
 - Review code and checks for the assigned IDs. A `done` reply applies only to this batch. The helper also checks the actual task markers and rejects extra completions. A checkbox alone never releases dependent work. Partial batches leave the project in Implement. Other projects can consume a verified task immediately.
-- Reopening a task invalidates its consumers. Reopening an entire Implement stage requires reviewing all its task IDs again. Changed task definitions require a Tasks review. For new unchecked IDs appended by Converge, the helper preserves earlier completions and returns to Implement. Review new dependencies before dispatch. Verify the actual cross-project journey before reporting integrated success.
+- For a confirmed invalid task use `reopen RUN T002 PROJECT --reason "…"`. This follows explicit task dependencies and schedules fresh implementation and convergence where needed. Never reset a completed batch as a shortcut.
+
+## Review the change
+
+Check `changed` and `stale`. Compare the actual diff against approved behavior, consulting the producer and affected consumers only as needed. Use `impact RUN PRODUCER` with `kind`, `evidence` and the smallest `affected` list. Leave uncertain changes pending. Do not infer behavior from file extensions or a hash.
+
+- `editorial` with no affected steps for nonbehavioral typos, references, links, formatting, report evidence or descriptions. A checkbox alone never proves completion. For changed task definitions include the original `taskFile` for review, retaining existing IDs.
+- `local` for a local test, implementation, internal model or task correction. Name only affected steps in that project.
+- `contract` for changed endpoints, inputs, required fields, types, events, validation, errors, permissions or observable behavior. Identify actual consumers via the named dependency and inspect which tasks use the changed part. For any reviewed artifact change including editorial edits, supply `stage`, `artifact` and the exact new `sha256`. For example
+
+```json
+{"kind":"contract","stage":"plan","artifact":"wallet-api","sha256":"<reviewed hash>","evidence":"Response now requires currency. Only the client adapter consumes it.","affected":[{"project":"frontend","step":"T006"}]}
+```
+
+- `product` only for a changed approved decision. Name the actual changed stages or IDs. Keep the existing feature, files, numbers and prior evidence. Do not regenerate unrelated output.
+
+For tests affected by a behavioral change include `retest` with just the previously passing checks that need fresh evidence, e.g. `[{"project":"frontend","scope":"adapter","gate":"acceptance","revision":"<new input revision>"}]`. Their result becomes incomplete until replacement evidence arrives. Keep unrelated checks.
+
+Pending assignments are reconciled before applying their targeted rechecks. Record both terminal results independently. If a checked task must be revisited, verify the necessary change and its tests in place. Do not treat the existing checkbox as new evidence.

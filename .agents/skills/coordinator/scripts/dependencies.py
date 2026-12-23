@@ -78,6 +78,7 @@ class Flow:
         self.inputs = {}
         self.checked = {}
         self.stale = {}
+        self.changed = {}
         self.invalidated = []
         self.valid = set()
         for repo in self.roots:
@@ -108,6 +109,8 @@ class Flow:
             repo, step = node
             if TASK.fullmatch(step):
                 parents.update(self.parents[repo, "implement"])
+                if (repo, "implement") in self.inputs:
+                    self.inputs.setdefault(node, []).extend(self.inputs[repo, "implement"])
         for repo, step in self.parents:
             if TASK.fullmatch(step):
                 self.parents[repo, "implement"].add((repo, step))
@@ -121,6 +124,9 @@ class Flow:
         return self.run["results"].get(stage, {}).get(repo, {})
 
     def current(self, repo):
+        for stage in self.order:
+            if self.item(repo, stage).get("status") == "pending":
+                return stage
         return next((s for s in self.order if self.item(repo, s).get("status") != "done"), None)
 
     def completed(self, node):
@@ -136,7 +142,10 @@ class Flow:
             repo, step = node
             item = self.item(*node)
             try:
-                require(self.parents[node] <= self.valid, "Upstream result needs review")
+                # A changed input holds new work. It cannot erase a completed receipt.
+                receipt = self.run["completed"][repo][step] if TASK.fullmatch(step) else item
+                require(receipt.get("turnId") in self.run["turns"] and receipt.get("evidence"),
+                        "Reconcile this result with the original turn")
                 if step in PASS:
                     require(item.get("outcome") == PASS[step] and item.get("findingCount") == 0,
                             f"Missing explicit {PASS[step]} verdict. Reopen {step} for a fresh review.")
@@ -144,8 +153,10 @@ class Flow:
                     output = item.get("artifacts", {}).get(key)
                     require(output, f"Missing reviewed output {key}")
                     data = file_data(self.roots[repo], output["path"])
-                    require(hashlib.sha256(data).hexdigest() == output["sha256"],
-                            f"Changed output {output['path']}")
+                    actual = hashlib.sha256(data).hexdigest()
+                    if actual != output["sha256"]:
+                        self.changed[node, key] = {"path": output["path"], "sha256": actual,
+                                                   "previous": output["sha256"]}
                 if step == "tasks":
                     original = self.files[repo]
                     now, self.checked[repo], body = task_list(self.roots[repo], original["path"])
@@ -154,31 +165,63 @@ class Flow:
                             and now["ids"][:len(original["ids"])] == original["ids"]),
                             "Task definitions changed. Review tasks.md.")
                 if TASK.fullmatch(step):
-                    require(step in self.checked[repo], "Completed task is no longer checked")
+                    require(step in self.checked.get(repo, ()), "Completed task is no longer checked")
+                if step == "implement" and repo in self.files:
+                    require(set(self.files[repo]["ids"]) == set(self.run["completed"].get(repo, {})),
+                            "Confirm the remaining implementation evidence")
                 self.valid.add(node)
             except (ValueError, OSError) as exc:
                 self.stale[node] = str(exc)
 
+    def missing(self, node):
+        """Follow local prerequisites, crossing repositories only at the actual handoff."""
+        todo, missing, seen = [node], set(), set()
+        while todo:
+            current = todo.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            for source, key in self.inputs.get(current, ()):
+                if (source, key) in self.changed:
+                    missing.add(source)
+            for parent in self.parents[current]:
+                if node[1] == "implement" and parent[0] == node[0] and TASK.fullmatch(parent[1]):
+                    continue  # Individual task gates are evaluated separately.
+                if parent not in self.valid:
+                    missing.add(parent)
+                elif parent[0] == node[0]:
+                    todo.append(parent)
+        return missing
+
     def progress(self, repo):
         stage = self.current(repo)
         item = self.item(repo, stage)
-        state = {"stage": stage, "ready": False}
+        ids = self.files.get(repo, {}).get("ids", [])
+        done = [key for key in ids if (repo, key) in self.valid]
+        state = {"stage": stage, "ready": False, "feature": self.run.get("features", {}).get(repo),
+                 "completedTasks": done, "remaining": len(ids) - len(done), "completed": len(done),
+                 "checks": self.run.get("checks", {}).get(repo, []),
+                 "action": item.get("status", "dispatch" if stage else "verify acceptance")}
+        if self.run.get("uncertain", {}).get(repo):
+            state["review"] = self.run["uncertain"][repo]
         if repo in self.run.get("reviews", {}):
-            state["lastReviews"] = self.run["reviews"][repo]
+            state["lastReviews"] = {s: {k: v for k, v in r.items() if k != "turnId"}
+                                    for s, r in self.run["reviews"][repo].items()}
         if item:
-            state["result"] = item
+            state["result"] = {k: item[k] for k in ("status", "evidence", "tasks", "kind") if k in item}
+        if state.get("review"):
+            state["action"] = "review"
         if not stage:
             return state
         node = (repo, stage)
-        waiting = self.parents[node] - self.valid
-        if stage == "implement":
-            waiting = {n for n in waiting if n[0] != repo or not TASK.fullmatch(n[1])}
+        waiting = self.missing(node)
+        if stage == "implement" and repo in self.files:
             ready, blocked = [], {}
             for key in self.files[repo]["ids"]:
                 task = (repo, key)
                 if task in self.valid:
                     continue
-                missing = self.parents[task] - self.valid
+                missing = self.missing(task)
                 if missing or task in self.stale:
                     blocked[key] = sorted(map(label, missing or {task}))
                 else:
@@ -186,8 +229,12 @@ class Flow:
             state.update(readyTasks=ready, blockedTasks=blocked,
                          completedTasks=[key for key in self.files[repo]["ids"] if (repo, key) in self.valid])
         state["waiting"] = sorted(map(label, waiting))
-        state["ready"] = bool(not waiting and item.get("status") != "pending"
-                              and (stage != "implement" or state["readyTasks"]))
+        state["reasons"] = {label(n): self.stale.get(n, "review changed input" if n in self.valid
+                            else "prerequisite outstanding") for n in waiting}
+        if waiting:
+            state["action"] = "wait for prerequisites"
+        state["ready"] = bool(not waiting and "review" not in state and item.get("status") not in ("pending", "blocked")
+                              and (stage != "implement" or state.get("readyTasks")))
         return state
 
     def check_assignment(self, repo, stage, tasks):
@@ -210,27 +257,82 @@ class Flow:
             missing = self.parents[node] - self.valid
             require(not missing and node not in self.stale, f"Waiting for {sorted(map(label, missing or {node}))}")
             for source, key in self.inputs.get(node, ()):
+                require((source, key) not in self.changed, "Review changed input before dispatch")
                 output = self.item(*source)["artifacts"][key]
                 path = Path(self.roots[source[0]]) / output["path"]
                 inputs.append(f"{label(source)} {key} {path} SHA-256 {output['sha256']}")
             nodes.extend(parent for parent in self.parents[node] if parent[0] == repo)
         return sorted(set(inputs))
 
-    def invalidate(self, seeds):
+    def invalidate(self, seeds, reason, *, propagate=False):
+        """Recheck named results only. Keep in-flight receipts until their own settlement."""
         affected = set(seeds)
-        for node in self.nodes:
-            if node in affected or self.parents[node] & affected:
-                affected.add(node)
-                repo, step = node
-                require(self.item(*node).get("status") != "pending", "Reconcile affected pending messages first")
-                if TASK.fullmatch(step):
-                    self.run["completed"].get(repo, {}).pop(step, None)
-                else:
-                    self.run["results"].get(step, {}).pop(repo, None)
-        return sorted(map(label, affected))
+        require(affected <= self.parents.keys(), "Unknown affected stage or task")
+        if propagate:
+            for node in self.nodes:
+                if TASK.fullmatch(node[1]) and affected.intersection(self.parents[node]):
+                    affected.add(node)
+        for repo, step in list(affected):
+            if TASK.fullmatch(step):
+                affected.add((repo, "implement"))
+            if (TASK.fullmatch(step) or step == "implement") and "converge" in self.order:
+                affected.add((repo, "converge"))
+        for repo, step in sorted(affected):
+            pending = next((s for s in self.order if self.item(repo, s).get("status") == "pending"), None)
+            if pending and (step in self.order or step in self.item(repo, pending).get("tasks", [])):
+                self.run.setdefault("deferred", {}).setdefault(repo, {})[step] = reason
+                continue
+            if TASK.fullmatch(step):
+                old = self.run["completed"].get(repo, {}).pop(step, None)
+            else:
+                old = self.run["results"].get(step, {}).pop(repo, None)
+            if old:
+                self.run.setdefault("history", []).append({"project": repo, "step": step,
+                                                            "reason": reason, "prior": old})
+        self.invalidated = sorted(map(label, affected))
+        return self.invalidated
+
+    def impact(self, repo, change):
+        """The coordinator reviews the diff and identifies the smallest affected scope."""
+        kind, reason = change["kind"], change["evidence"]
+        require(kind in ("editorial", "local", "contract", "product") and reason.strip(),
+                "Review the specific diff first")
+        targets = {(t["project"], t["step"]) for t in change.get("affected", [])}
+        require(kind != "editorial" or not targets, "Editorial changes do not reopen work")
+        require(kind != "local" or all(r == repo for r, _ in targets), "Local changes stay local")
+        require(kind != "contract" or "artifact" in change, "Identify the reviewed contract")
+        require(all((r, step) in self.parents for r, step in targets), "Unknown target")
+        if "artifact" in change:
+            key = change["artifact"]
+            source = (repo, change["stage"])
+            output = self.item(*source)["artifacts"][key]
+            actual = hashlib.sha256(file_data(self.roots[repo], output["path"])).hexdigest()
+            require(change["sha256"] == actual, "Review the current file revision")
+            consumers = {n[0] for n, edges in self.inputs.items() if (source, key) in edges}
+            require(kind in ("contract", "editorial") and all(r in consumers | {repo} for r, _ in targets),
+                    "Identify actual contract consumers")
+            output["sha256"] = actual
+        if "taskFile" in change:
+            old = self.files[repo]
+            now, _, _ = task_list(self.roots[repo], change["taskFile"])
+            require(now["path"] == old["path"] and set(old["ids"]) <= set(now["ids"])
+                    and (kind != "editorial" or old["ids"] == now["ids"]),
+                    "Preserve the existing task file and IDs")
+            if set(now["ids"]) != set(old["ids"]) and "implement" in self.order:
+                targets.add((repo, "implement"))
+            self.item(repo, "tasks")["file"] = now
+        for scope in change.get("retest", []):
+            require(kind != "editorial" and scope["project"] in ({repo} | {r for r, _ in targets}),
+                    "Retest only the affected scope")
+            records = self.run.get("checks", {}).get(scope["project"], [])
+            old = next((c for c in records if c["scope"] == scope["scope"] and c["gate"] == scope["gate"]), None)
+            require(old and old["result"] == "passed" and scope["revision"].strip(), "Unknown prior pass")
+            self.run.setdefault("pastChecks", []).append(old.copy())
+            old.update(result="incomplete", revision=scope["revision"], evidence=reason)
+        self.run.setdefault("changes", []).append({"project": repo, **change})
+        return self.invalidate(targets, reason)
 
     def review(self, repo, stage, item, reply):
-        """Only a fresh, explicit zero-finding verdict releases downstream work."""
         outcome, count = reply.get("outcome"), reply.get("findingCount")
         require(type(count) is int and count >= 0, "Report a nonnegative integer findingCount")
         expected = PASS[stage] if count == 0 else ("findings" if stage == "analyze" else "tasks_appended")
@@ -238,45 +340,50 @@ class Flow:
         original = self.files[repo]
         data = file_data(self.roots[repo], original["path"])
         before = item.get("reviewInput")
-        require(before, "Missing review baseline. Reconcile the turn and request a fresh review.")
-        require(hashlib.sha256(data[:before["size"]]).hexdigest() == before["hash"],
-                "Existing task content changed during review")
-        reviews = self.run.setdefault("reviews", {}).setdefault(repo, {})
-        result = {"round": reviews.get(stage, {}).get("round", 0) + 1,
-                  "outcome": outcome, "findingCount": count,
-                  "turnId": reply["turnId"], "evidence": reply["evidence"]}
-        reviews[stage] = result
+        require(before and hashlib.sha256(data[:before["size"]]).hexdigest() == before["hash"],
+                "Missing baseline or existing tasks changed during review")
         if outcome != "tasks_appended":
             require(len(data) == before["size"], "Expected tasks.md unchanged for this verdict")
-        if count == 0:
+        reviews = self.run.setdefault("reviews", {}).setdefault(repo, {})
+        previous = reviews.get(stage, {})
+        result = {"round": previous.get("round", 0) + 1, "outcome": outcome, "findingCount": count,
+                  "turnId": reply["turnId"], "evidence": reply["evidence"]}
+        reviews[stage] = result
+        if not count:
             require("repairStage" not in reply, "A passing verdict cannot request repairs")
             item.update(outcome=outcome, findingCount=0)
-            return
+            return "done"
+        if (previous.get("outcome") == outcome and previous["findingCount"] == count
+                and previous["evidence"] == reply["evidence"]):
+            self.run.setdefault("uncertain", {})[repo] = "Repeated findings. Review the failed correction."
         if stage == "analyze":
-            owner = reply.get("repairStage")
-            require(owner in CORE[:CORE.index("analyze")], "Identify the earliest stage needing a correction")
-            result.update(repairStage=owner, taskFile=original["path"], taskHash=original["hash"])
-        else:
-            owner = "implement"
-            now, checked, _ = task_list(self.roots[repo], original["path"])
-            added = now["ids"][len(original["ids"]):]
-            require(len(added) == count and not checked.intersection(added),
-                    "Expected one new unchecked task per reported finding")
-            self.item(repo, "tasks")["file"] = now
-            result.update(repairStage=owner, addedTasks=added)
-        # Reopen the owner and downstream consumers, keeping already verified
-        # task IDs when Converge appends work. No implicit second skill call.
-        item["status"] = "reviewed"
-        self.invalidated = self.invalidate({(repo, owner)})
+            require(reply.get("repairStage", "tasks") in CORE[:4], "Invalid correction stage")
+            return "correction"
+        now, checked, _ = task_list(self.roots[repo], original["path"])
+        added = now["ids"][len(original["ids"]):]
+        require(len(added) == count and not checked.intersection(added),
+                "Expected one new unchecked task per reported finding")
+        self.item(repo, "tasks")["file"] = now
+        result["addedTasks"] = added
+        self.item(repo, "implement")["status"] = "partial"
+        return "recheck"
 
     def accept(self, repo, stage, item, reply):
-        """Validate actual files only after the Coordinator has reviewed the matching turn."""
-        self.check_assignment(repo, stage, item.get("tasks", []))
+        """The assignment was gated at issue. Changes during flight get a separate review."""
         root = self.roots[repo]
+        if item.get("kind") == "correction":
+            old = self.files[repo]
+            now, checked, _ = task_list(root, old["path"])
+            require(set(old["ids"]) <= set(now["ids"]) and checked == set(item["previouslyChecked"]),
+                    "Correction must preserve existing task IDs and checkboxes")
+            self.item(repo, "tasks")["file"] = now
+            if now["ids"] != old["ids"] and self.completed((repo, "implement")):
+                self.invalidate({(repo, "implement")}, "New tasks from correction")
+            return "recheck"
         if stage in PASS:
-            self.review(repo, stage, item, reply)
-            if self.invalidated:
-                return "rework"
+            status = self.review(repo, stage, item, reply)
+            if status != "done":
+                return status
         artifacts = reply.get("artifacts", {})
         require(isinstance(artifacts, dict) and set(artifacts) == self.outputs.get((repo, stage), set()),
                 "Supply the exact required artifact names and repo-relative paths")
@@ -285,19 +392,18 @@ class Flow:
                                  for key, name in artifacts.items()}
         if stage == "tasks":
             item["file"] = task_list(root, reply.get("taskFile"))[0]
-            prior = self.run.get("reviews", {}).get(repo, {}).get("analyze", {})
-            if prior.get("repairStage") == "tasks":
-                require(item["file"]["path"] == prior["taskFile"] and item["file"]["hash"] != prior["taskHash"],
-                        "Correct the existing task definitions before requesting another analysis")
+            require(set(self.run["completed"].get(repo, {})) <= set(item["file"]["ids"]),
+                    "Keep verified task IDs")
         if stage == "implement":
             assigned = set(item["tasks"])
-            checked = self.checked[repo]
-            require(assigned <= checked, "Assigned tasks remain unchecked")
-            require(set(item["previouslyChecked"]) <= checked, "Previously checked tasks were reopened on disk")
-            require(checked - set(item["previouslyChecked"]) <= assigned,
-                    "Unassigned tasks were checked. Review before continuing.")
+            checked = self.checked.get(repo, set())
+            finished = set(reply.get("completedTasks", item["tasks"]))
+            require(finished and finished <= assigned and finished <= checked and (repo, "tasks") not in self.stale,
+                    "Confirm only assigned completed tasks against the actual checklist")
+            prior = set(item["previouslyChecked"])
+            require(prior <= checked and checked - prior <= finished, "Unexpected changes to task checkboxes")
             completed = self.run["completed"].setdefault(repo, {})
-            completed.update(dict.fromkeys(item["tasks"], {"turnId": reply["turnId"], "evidence": reply["evidence"]}))
+            completed.update(dict.fromkeys(finished, {"turnId": reply["turnId"], "evidence": reply["evidence"]}))
             if set(completed) != set(self.files[repo]["ids"]):
                 return "partial"
         return "done"

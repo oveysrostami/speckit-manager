@@ -13,7 +13,7 @@ SpecKit Manager is an independent set of Codex skills and an installer built on 
 You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.11+ and Codex. The packaged command brings [Specify CLI](https://github.github.io/spec-kit/installation.html) 1.4.8 into its isolated tool environment. Initial setup needs network access. The examples below use a POSIX shell.
 
 ```bash
-uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.4.1
+uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.5.0
 speckit-manager --version
 ```
 
@@ -61,7 +61,7 @@ The Codex fork action has no branch selector. If needed, Coordinator switches on
 
 The original chat coordinates the session. Work goes to the selected paths. A new worktree starts from the chosen revision, so uncommitted product documents or local settings may be absent. Commit the documents you need before selecting a branch. Setup does not copy them between checkouts.
 
-Manager commands, including status, product interviews and constitution changes, require a completed init in the current thread. If a chat cannot respond, a checkout disappears or the map changes, resolve the issue and run init again. The local session is stored in the product repository's Git metadata, outside tracked files. Individual thread IDs are never placed in `speckit-manager.json`. Standalone upstream Spec Kit commands are independent of this guard.
+Manager commands, including status, product interviews and constitution changes, require a completed init in the current thread. Repair a lost chat or checkout individually. A new Coordinator thread or project map requires init. The local session is stored in the product repository's Git metadata, outside tracked files. Individual thread IDs are never placed in `speckit-manager.json`. Standalone upstream Spec Kit commands are independent of this guard.
 
 ### Review each project's constitution
 
@@ -120,7 +120,7 @@ Give a default and exceptions or choose a model and reasoning effort for each st
 
 Full delivery includes two repeated checks in every participating project.
 
-- After Tasks, Analyze reports outstanding findings without editing files. Coordinator sends the corrections to the owning stage, then requests a fresh analysis. Implementation waits for an explicit `clean` report with zero findings, including low-severity items.
+- After Tasks, Analyze reports outstanding findings without editing files. Coordinator asks the same manager to fix just the affected files in place, then requests a fresh analysis. Implementation waits for an explicit `clean` report with zero findings, including low-severity items.
 - After Implement, Converge checks the full feature. If it appends work, Coordinator schedules those new tasks and requests another Converge pass. Every project must explicitly report `converged` with zero gaps and an unchanged task file.
 
 Each pass uses its own message and the chosen model for that stage. There is no fixed pass limit. Unresolved decisions or a lack of progress leave the delivery open. Use `$coordinator status` to see the latest round, verdict and remaining work. A requested stop after an earlier stage is a checkpoint. Integration evidence still needs separate verification.
@@ -143,17 +143,21 @@ The helper stores dependencies, progress and model choices in the original produ
 
 Setup uses the host-provided `CODEX_THREAD_ID` and Codex Desktop chat tools. Each chat needs access to its selected checkout and the setup helper in the original product repository. If a required host capability is unavailable, setup stays incomplete. Sending assignments requires permission beyond the setup check. There is no background service.
 
-## Upgrade from 0.1.0 through 0.4.0
+## 0.5.0 changes and upgrade
+
+Setup runs once per binding. Specify carries the feature context. The other six ordinary messages are literal skill calls. Answers and analysis corrections are standalone turns. The Coordinator checks the actual thread, checkout, turn and model. One combined wait covers active chats. The worktree's private Git directory holds `speckit-manager/active.json` for scope recovery. The native feature marker stays under Spec Kit control.
+
+Review changed inputs by impact. An editorial change keeps the previous results. Only affected work needs a recheck after a behavioral change. Distinguish feature acceptance from CI and release blockers. See [delivery](.agents/skills/coordinator/references/delivery.md). Reconcile any in-flight turns sent by 0.4.x before issuing new work.
 
 Update the CLI, then refresh the installed skills in the original product repo. Existing project mappings are preserved. Review the preview before applying.
 
 ```bash
-uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.4.1
+uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.5.0
 speckit-manager --product ./product
 speckit-manager --product ./product --apply
 ```
 
-Open a new chat in the product repository and run `$coordinator init`. Locally modified skills are preserved and reported as conflicts.
+Keep the existing initialized Coordinator chat and ask it to read the updated skill and continue the same run. It checks outstanding turns and reconciles prior evidence per [resume and upgrade](.agents/skills/coordinator/references/chats.md#resume-and-upgrade). Only a new or uninitialized chat needs `$coordinator init`. Local edits are preserved and reported as conflicts.
 
 ## Configuration and existing projects
 
