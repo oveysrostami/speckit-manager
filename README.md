@@ -13,7 +13,7 @@ SpecKit Manager is an independent set of Codex skills and an installer built on 
 You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.11+ and Codex. The packaged command brings [Specify CLI](https://github.github.io/spec-kit/installation.html) 1.4.8 into its isolated tool environment. Initial setup needs network access. The examples below use a POSIX shell.
 
 ```bash
-uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.3.0
+uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.4.0
 speckit-manager --version
 ```
 
@@ -102,14 +102,44 @@ $coordinator status
 
 Product approval and permission to implement are separate. Each affected project follows `specify → clarify → plan → tasks → analyze → implement → converge`. Bugs use [assess → fix → test](https://github.github.io/spec-kit/guides/bugfix.html).
 
+### Choose models for a delivery
+
+Describe your choices in the Coordinator chat when you start work. For example
+
+```text
+$coordinator feature Deliver the approved wallet F-001 across frontend and backend.
+Send both managers the assignments through Converge.
+Use Astra 6.3 High for all stages except Implement. Use Sol 6.2 Medium for Implement.
+```
+
+Each manager receives one stage or one ready implementation batch per message. Even with no questions, Clarify stops and Plan starts in a separate message. Answers go back to the affected manager in the same stage. Ask to stop after a particular stage if you want a review break.
+
+Give a default and exceptions or choose a model and reasoning effort for each stage. Coordinator asks once for missing choices at the start of a run. It passes `model` and `thinking` directly to Codex on each message, including retries. Converge uses its own selection after Implement. If the requested combination is unavailable or the observed settings disagree, Coordinator pauses. A new delivery gets fresh choices. Resuming the same run keeps its choices unless you change them.
+
+### Dependencies across repositories
+
+Describe the outcome and any constraints in ordinary language.
+
+```text
+$coordinator feature Add wallet top-ups in the API and the web app.
+Wait for the API contract before planning the client. Build the UI with mocks.
+Run the live test once the top-up endpoint is ready.
+```
+
+Coordinator identifies dependencies from the approved scope and each project's Spec Kit documents. It keeps each project's stage order and lets independent work advance. For a new API, the backend owns the contract. Coordinator reviews the request, response and error cases, then passes the exact artifact path and version to the frontend. If the contract changes, affected results need review. Circular dependencies are reported before dispatch.
+
+For example, frontend `T003` can build the form while frontend `T006` waits for backend `T002`. A reviewed result and the matching task checkbox release the live test, even if the backend has other tasks open. Use `$coordinator status` to see who is waiting for what. The [dependency guide](.agents/skills/coordinator/references/dependencies.md) covers handoff and rework.
+
+The helper stores dependencies, progress and model choices in the original product repository's Git metadata for the initialized chat. The Coordinator derives the rules and verifies content and test evidence. The helper checks the recorded rules, file versions and task IDs when preparing calls and recording results. Specs, contracts and tasks stay in the owning worktrees.
+
 Setup uses the host-provided `CODEX_THREAD_ID` and Codex Desktop chat tools. Each chat needs access to its selected checkout and the setup helper in the original product repository. If a required host capability is unavailable, setup stays incomplete. Sending assignments requires permission beyond the setup check. There is no background service.
 
-## Upgrade from 0.1.0 or 0.2.0
+## Upgrade from 0.1.0, 0.2.0 or 0.3.0
 
 Update the CLI, then refresh the installed skills in the original product repo. Existing project mappings are preserved. Review the preview before applying.
 
 ```bash
-uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.3.0
+uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.4.0
 speckit-manager --product ./product
 speckit-manager --product ./product --apply
 ```

@@ -104,12 +104,20 @@ class InstallerTest(unittest.TestCase):
             self.assertTrue((self.product / SKILLS / name / "SKILL.md").is_file())
         init = self.product / SKILLS / "coordinator/scripts/constitution.py"
         setup = init.with_name("chat_setup.py")
+        dispatch = init.with_name("dispatch.py")
+        self.assertTrue(dispatch.is_file())
         for skill in ("coordinator-constitution", "cordinator-constituation"):
             self.assertTrue((self.product / SKILLS / skill / "SKILL.md").is_file())
         blocked = subprocess.run([sys.executable, "-B", init, "inspect"], cwd=self.product,
                                  env=env(), capture_output=True, text=True)
         self.assertIn("$coordinator init", blocked.stderr)
         initialize(self.product, {p.name: p for p in (self.api, self.web)}, script=setup)
+        stage = subprocess.run([sys.executable, "-B", dispatch, "start", "example"], cwd=self.product,
+                               env=env(), text=True, capture_output=True, check=True,
+                               input=json.dumps({"projects": [self.api.name, self.web.name],
+                                                 "through": "specify", "dependencies": [], "models": {"default": {
+                                                     "model": "example", "thinking": "high"}}}))
+        self.assertEqual(json.loads(stage.stdout)["stage"], "specify")
         report = subprocess.run([sys.executable, "-B", init, "inspect"], cwd=self.product,
                                 env=env(), text=True, capture_output=True, check=True)
         statuses = json.loads(report.stdout)

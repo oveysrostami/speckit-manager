@@ -1,6 +1,6 @@
 ---
 name: coordinator
-description: "Initialize a Codex chat with language, repository managers and worktrees. Coordinate Spec Kit ideas, features, bugs and status across repositories. Use for $coordinator init and follow-ups, including تنظیم چت و ورک‌تری."
+description: "Initialize Codex managers and worktrees. Coordinate Spec Kit features, bugs, API contracts and cross-repository task dependencies with per-stage models. Use for $coordinator init and follow-ups, including تنظیم چت، ورک‌تری، وابستگی و مدل هر مرحله."
 ---
 
 # Coordinator
@@ -21,13 +21,19 @@ If the helper is missing, fails, or the chat cannot be identified, stop. Explain
 
 On success use `language` for replies. Use `targets` as the only working paths and chats. Verify their current Codex metadata per [chat coordination](references/chats.md). Treat the repository map as configuration. Never use its original paths as a fallback. Keep IDs and setup challenges private. A missing or moved manager requires init again. Run Manager helpers from the original product root, but run native skills and edit artifacts in the selected worktrees only.
 
+## One stage per manager message
+
+For every feature or bug run, including continuations, read [chat coordination](references/chats.md) and [dependencies](references/dependencies.md). Use `scripts/dispatch.py`. Honor inline model and thinking choices per run. Send the generated arguments unchanged to `send_message_to_thread`. Never combine stages or authorize conditional follow-ups. Even a zero-question Clarify ends its turn. Plan always requires a fresh message.
+
+Derive dependencies from the approved work and local artifacts. Each repo advances in its own Spec Kit order. Before a consumer plans against a new API, require the provider's reviewed contract. Dispatch only ready stages and task IDs. Keep independent work moving. Recheck affected consumers on change. Continue within authorized scope unless a decision or pause is needed.
+
 ## Routes
 
 - **idea** or rough concept runs [product-interview](../product-interview/SKILL.md) once. Keep all three levels and product review in this chat. Code managers can supply evidence.
 - **constitution** or **constituation** routes to [`$coordinator-constitution`](../coordinator-constitution/SKILL.md) for proposals, revisions and explicit approval.
 - **feature** follows [delivery](references/delivery.md). If discovery would materially change the request, suggest an interview first.
 - **bug** follows [bug triage](references/bug.md).
-- **status** reads only the initialized paths and relevant manager replies. Report stage, evidence, blockers and next action without edits or dispatch.
+- **status** reads only the initialized paths and relevant manager replies. For an active run read `dispatch.py status RUN`. Report each project's stage, ready tasks, waiting tasks and their prerequisite owners, stale inputs, evidence and next action without edits or dispatch.
 - **continue** checks the latest state first. Resume only outstanding authorized work, including pending constitution reviews in the separate skill.
 
 With no code projects, allow product discovery and review, then stop before delivery. Ask focused questions only for unresolved decisions. Never infer implementation or messaging permission from setup.
