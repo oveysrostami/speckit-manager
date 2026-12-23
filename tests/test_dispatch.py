@@ -68,14 +68,19 @@ class DispatchTest(DispatchFixture):
                     reply["taskFile"] = "tasks.md"
                 if stage == "implement":
                     (self.projects[repo] / "tasks.md").write_text("- [X] T001 Add view\n")
+                if stage in ("analyze", "converge"):
+                    reply.update(outcome="clean" if stage == "analyze" else "converged", findingCount=0)
                 result = self.invoke("record", "order", repo, data=reply)
                 if repo == "frontend":
+                    self.assertFalse(result["complete"])
                     self.assertEqual(result["stage"], stage)
                     if index < 6:
                         self.assertEqual(result["next"]["frontend"]["stage"], STEPS[index + 1])
                         self.assertTrue(result["next"]["frontend"]["ready"])
                         self.prepare(STEPS[index + 1], "backend", ok=False)
             self.assertEqual(result["stage"], STEPS[index + 1] if index < 6 else None)
+        self.assertTrue(result["complete"])
+        self.assertTrue(result["converged"])
         self.prepare("specify", ok=False)
         self.invoke("reopen", "order", "implement", "backend")
         self.prepare("implement", ok=False)
@@ -142,6 +147,8 @@ class DispatchTest(DispatchFixture):
         call = self.prepare("specify")
         result = self.invoke("record", "order", "frontend", data=self.reply(call))
         self.assertIsNone(result["stage"])
+        self.assertTrue(result["scopeComplete"])
+        self.assertFalse(result["complete"])
         self.prepare("clarify", ok=False)
         self.invoke("update", "order", data={"through": "clarify"}, ok=False)
         self.invoke("update", "order", data={"through": "clarify", "models": {"default": SOL}})

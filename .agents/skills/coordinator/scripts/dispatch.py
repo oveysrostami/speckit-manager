@@ -1,5 +1,6 @@
 """Prepare single-stage Codex calls. Only the Coordinator contacts chats or reviews replies."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -9,7 +10,7 @@ import subprocess
 import sys
 
 from chat_setup import CORE, PRODUCT, digest, identity, require, save, session
-from dependencies import BUG, TASK, Flow, endpoints, label, stages
+from dependencies import BUG, PASS, TASK, Flow, endpoints, file_data, label, stages
 
 EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
 STAGE_NAME = r"\b(?:" + "|".join((*CORE, *BUG)) + r")\b"
@@ -66,6 +67,25 @@ def prepare(flow, setup, product, repo, step, selected):
     outputs = flow.outputs.get((repo, step))
     if outputs:
         instructions.append(f"Return repo-relative paths for these outputs: {sorted(outputs)}.")
+    reviews = state.get("lastReviews", {})
+    if step in PASS:
+        data = file_data(flow.roots[repo], flow.files[repo]["path"])
+        results[repo]["reviewInput"] = {"size": len(data), "hash": hashlib.sha256(data).hexdigest()}
+        iteration = reviews.get(step, {}).get("round", 0) + 1
+        instructions.append(f"Review round {iteration}. Check the entire current scope again. "
+                            "Return the full report, explicit outcome and integer findingCount. "
+                            "If checks are incomplete, report blocked. Never infer success from prior rounds.")
+        if step == "analyze":
+            instructions.append("Read only. Count all unresolved findings including LOW and overflow. "
+                                "Use outcome clean only for zero findings. Otherwise return outcome findings, "
+                                "the earliest repairStage (specify, clarify, plan or tasks), IDs and evidence.")
+        else:
+            instructions.append("Report converged only for zero remaining gaps and an unchanged tasks.md. "
+                                "Otherwise append one unchecked task per actionable gap, report tasks_appended "
+                                "and list the new IDs. Never implement fixes in this turn.")
+    if reviews.get("analyze", {}).get("repairStage") == step:
+        instructions.append("Correct the reported findings in the existing feature in place. Preserve unrelated "
+                            "work and task IDs. Do not create a new feature. Report what changed for each finding.")
     if step == "tasks":
         instructions.append("Return the path of tasks.md and identify local and cross-project prerequisites.")
     if tasks:
@@ -164,6 +184,7 @@ def run_command(args):
         return call
     if args.action == "record":
         record(flow, setup, args.repo)
+        invalidated = flow.invalidated
     if args.action == "unsent":
         pending(flow, args.repo, args.ticket)
         del run["results"][flow.current(args.repo)][args.repo]
@@ -196,8 +217,11 @@ def run_command(args):
         save(path, run)
     progress = {repo: flow.progress(repo) for repo in run["projects"]}
     step = next((s for s in flow.order if any(p["stage"] == s for p in progress.values())), None)
+    scope_complete = step is None and not flow.stale
+    converged = scope_complete and run["through"] == "converge"
     return {"id": run["id"], "projects": run["projects"], "through": run["through"], "models": run["models"],
-            "stage": step, "next": progress, "complete": step is None and not flow.stale,
+            "stage": step, "next": progress, "scopeComplete": scope_complete, "converged": converged,
+            "complete": converged if run["through"] in CORE else scope_complete,
             "dependencies": run["dependencies"], "invalidated": invalidated,
             "stale": {label(k): v for k, v in flow.stale.items()}}
 

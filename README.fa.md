@@ -54,7 +54,7 @@ $product-interview مصاحبهٔ wallet رو از آخرین سؤال باز ا
 به Git، Python 3.11 یا بالاتر، Codex و [uv](https://docs.astral.sh/uv/getting-started/installation/) نیاز داری. نصب این نسخه، ابزار [Specify CLI](https://github.github.io/spec-kit/installation.html) نسخهٔ 1.4.8 را هم در محیط جداگانهٔ Manager نصب می‌کند.
 
 ```bash
-uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.4.0
+uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.4.1
 speckit-manager --version
 ```
 
@@ -120,12 +120,12 @@ python3 install.py --product ../product ../frontend --apply
 python3 -B .agents/skills/product-interview/scripts/product.py workspace
 ```
 
-### ارتقا از نسخه‌های ۰٫۱٫۰، ۰٫۲٫۰ و ۰٫۳٫۰
+### ارتقا از نسخه‌های ۰٫۱٫۰ تا ۰٫۴٫۰
 
 برای نصب نسخهٔ تازه و به‌روزرسانی Skillهای مخزن اصلی محصول، دستورات زیر را اجرا کن. مسیر نمونه را با مسیر واقعی جایگزین کن. نقشهٔ مخزن‌ها حفظ می‌شود. نسخه‌های تغییرکردهٔ محلی بازنویسی نمی‌شوند.
 
 ```bash
-uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.4.0
+uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.4.1
 speckit-manager --product ./product
 speckit-manager --product ./product --apply
 ```
@@ -234,6 +234,15 @@ $coordinator feature
 می‌توانی مدل و سطح استدلال هر مرحله را جداگانه مشخص کنی. اگر انتخاب‌ها ناقص باشند، Coordinator اول اجرا یک بار دربارهٔ موارد باقی‌مانده سؤال می‌کند. در هر پیام `model` و `thinking` را به Codex می‌دهد. در مثال بالا بعد از پیاده‌سازی، `converge` دوباره با Astra 6.3 High اجرا می‌شود. اگر ترکیب انتخابی پشتیبانی نشود یا با نتیجهٔ بررسی چت فرق داشته باشد، کار متوقف می‌شود.
 
 انتخاب‌ها مخصوص همان اجرا هستند. هنگام ادامهٔ کار حفظ می‌شوند و می‌توانی تغییرشان بدهی. برای کار تازه دوباره انتخاب می‌کنی. وضعیت مراحل و تنظیمات مدل در اطلاعات محلی Git مخزن اصلی محصول نگهداری می‌شوند و وارد `speckit-manager.json` نمی‌شوند.
+
+### چرخه‌های بررسی و اصلاح
+
+برای تحویل کامل، در هر پروژه دو چرخه اجرا می‌شود.
+
+- بعد از `tasks`، مرحلهٔ `analyze` فقط گزارش می‌دهد. اگر اشکالی پیدا شود، Coordinator اصلاح را در پیام جداگانه به مرحلهٔ مسئول می‌سپارد و دوباره تحلیل می‌گیرد. حتی یک مورد باز با شدت پایین هم مانع شروع پیاده‌سازی است. تحلیل باید صریحاً `clean` با صفر مورد باز باشد.
+- بعد از `implement`، مرحلهٔ `converge` کل فیچر را بررسی می‌کند. اگر تسک جدیدی اضافه شود، Coordinator آن را به پیاده‌سازی می‌فرستد و بعد از انجامش دوباره `converge` می‌گیرد. همهٔ پروژه‌های درگیر باید با صفر مورد باقی‌مانده و بدون تغییر در فایل تسک‌ها، نتیجهٔ `converged` بدهند.
+
+تعداد دورها محدود نیست. هر بار پیام مستقلی با مدل انتخاب‌شدهٔ همان مرحله ارسال می‌شود. اگر به تصمیم تو نیاز باشد یا اصلاحات پیشرفتی نداشته باشند، کار باز می‌ماند. با `$coordinator status` می‌توانی آخرین دور و نتیجهٔ هر بررسی را ببینی. توقف در مرحله‌ای که خودت مشخص کرده‌ای، به معنی تکمیل کل فیچر نیست. تست یکپارچهٔ پروژه‌ها هم جداگانه بررسی می‌شود.
 
 ### وابستگی بین مخزن‌ها
 

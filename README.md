@@ -13,7 +13,7 @@ SpecKit Manager is an independent set of Codex skills and an installer built on 
 You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.11+ and Codex. The packaged command brings [Specify CLI](https://github.github.io/spec-kit/installation.html) 1.4.8 into its isolated tool environment. Initial setup needs network access. The examples below use a POSIX shell.
 
 ```bash
-uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.4.0
+uv tool install git+https://github.com/oveysrostami/speckit-manager.git@v0.4.1
 speckit-manager --version
 ```
 
@@ -116,6 +116,15 @@ Each manager receives one stage or one ready implementation batch per message. E
 
 Give a default and exceptions or choose a model and reasoning effort for each stage. Coordinator asks once for missing choices at the start of a run. It passes `model` and `thinking` directly to Codex on each message, including retries. Converge uses its own selection after Implement. If the requested combination is unavailable or the observed settings disagree, Coordinator pauses. A new delivery gets fresh choices. Resuming the same run keeps its choices unless you change them.
 
+### Review loops
+
+Full delivery includes two repeated checks in every participating project.
+
+- After Tasks, Analyze reports outstanding findings without editing files. Coordinator sends the corrections to the owning stage, then requests a fresh analysis. Implementation waits for an explicit `clean` report with zero findings, including low-severity items.
+- After Implement, Converge checks the full feature. If it appends work, Coordinator schedules those new tasks and requests another Converge pass. Every project must explicitly report `converged` with zero gaps and an unchanged task file.
+
+Each pass uses its own message and the chosen model for that stage. There is no fixed pass limit. Unresolved decisions or a lack of progress leave the delivery open. Use `$coordinator status` to see the latest round, verdict and remaining work. A requested stop after an earlier stage is a checkpoint. Integration evidence still needs separate verification.
+
 ### Dependencies across repositories
 
 Describe the outcome and any constraints in ordinary language.
@@ -134,12 +143,12 @@ The helper stores dependencies, progress and model choices in the original produ
 
 Setup uses the host-provided `CODEX_THREAD_ID` and Codex Desktop chat tools. Each chat needs access to its selected checkout and the setup helper in the original product repository. If a required host capability is unavailable, setup stays incomplete. Sending assignments requires permission beyond the setup check. There is no background service.
 
-## Upgrade from 0.1.0, 0.2.0 or 0.3.0
+## Upgrade from 0.1.0 through 0.4.0
 
 Update the CLI, then refresh the installed skills in the original product repo. Existing project mappings are preserved. Review the preview before applying.
 
 ```bash
-uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.4.0
+uv tool install --force git+https://github.com/oveysrostami/speckit-manager.git@v0.4.1
 speckit-manager --product ./product
 speckit-manager --product ./product --apply
 ```

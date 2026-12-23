@@ -27,13 +27,15 @@ For every feature or bug run, including continuations, read [chat coordination](
 
 Derive dependencies from the approved work and local artifacts. Each repo advances in its own Spec Kit order. Before a consumer plans against a new API, require the provider's reviewed contract. Dispatch only ready stages and task IDs. Keep independent work moving. Recheck affected consumers on change. Continue within authorized scope unless a decision or pause is needed.
 
+For full delivery use `through: converge`. Follow [both review loops](references/delivery.md#review-loops) after each result. Keep correcting and analyzing until every finding is resolved. Keep implementing and checking until every involved repository explicitly reports `converged`. Each correction and recheck gets a fresh message and its own stage model. Never claim feature completion from a generic `done`, a single pass or a partial scope.
+
 ## Routes
 
 - **idea** or rough concept runs [product-interview](../product-interview/SKILL.md) once. Keep all three levels and product review in this chat. Code managers can supply evidence.
 - **constitution** or **constituation** routes to [`$coordinator-constitution`](../coordinator-constitution/SKILL.md) for proposals, revisions and explicit approval.
 - **feature** follows [delivery](references/delivery.md). If discovery would materially change the request, suggest an interview first.
 - **bug** follows [bug triage](references/bug.md).
-- **status** reads only the initialized paths and relevant manager replies. For an active run read `dispatch.py status RUN`. Report each project's stage, ready tasks, waiting tasks and their prerequisite owners, stale inputs, evidence and next action without edits or dispatch.
+- **status** reads only the initialized paths and relevant manager replies. For an active run read `dispatch.py status RUN`. Report each project's stage, latest review round and verdict, open findings, ready tasks, waiting tasks and their prerequisite owners, stale inputs, evidence and next action without edits or dispatch.
 - **continue** checks the latest state first. Resume only outstanding authorized work, including pending constitution reviews in the separate skill.
 
 With no code projects, allow product discovery and review, then stop before delivery. Ask focused questions only for unresolved decisions. Never infer implementation or messaging permission from setup.

@@ -30,7 +30,7 @@ class DependencyTest(DispatchFixture):
                     else "- [ ] T002 Expose API\n- [ ] T008 Update docs\n")
             self.task_path(repo).write_text(text)
             self.finish(repo, "tasks", taskFile="tasks.md")
-            self.finish(repo, "analyze")
+            self.finish(repo, "analyze", outcome="clean", findingCount=0)
         return self.invoke("update", "order", data={"dependencies": [INTEGRATION]})
 
     def check(self, repo, task):
@@ -114,12 +114,13 @@ class DependencyTest(DispatchFixture):
         self.invoke("record", "order", frontend, data=self.reply(test))
         convergence = self.prepare("converge")
         path.write_text(path.read_text() + "\n## Phase 2: Convergence\n- [ ] T007 Missing error case\n")
-        state = self.invoke("record", "order", frontend, data=self.reply(convergence))
+        state = self.invoke("record", "order", frontend,
+                            data=self.reply(convergence, outcome="tasks_appended", findingCount=1))
         self.assertEqual(state["next"][frontend]["readyTasks"], ["T007"])
         follow = self.prepare("implement")
         self.check(frontend, "T007")
         self.invoke("record", "order", frontend, data=self.reply(follow))
-        self.finish(frontend, "converge")
+        self.finish(frontend, "converge", outcome="converged", findingCount=0)
         state = self.invoke("reopen", "order", "T002", backend)
         self.assertIn("frontend:T006", state["invalidated"])
         self.assertNotIn("frontend:T003", state["invalidated"])

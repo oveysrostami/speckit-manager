@@ -7,6 +7,7 @@ import re
 from chat_setup import CORE, EXTENSIONS, digest, require
 
 BUG = tuple("bug-" + step for step in EXTENSIONS["bug"])
+PASS = {"analyze": "clean", "converge": "converged"}
 TASK = re.compile(r"T\d{3,}")
 BOX = re.compile(r"^([ \t]*[-*+] \[)([ xX])(\]\s+(T\d{3,})\b.*)$", re.M)
 
@@ -77,6 +78,7 @@ class Flow:
         self.inputs = {}
         self.checked = {}
         self.stale = {}
+        self.invalidated = []
         self.valid = set()
         for repo in self.roots:
             for index, stage in enumerate(self.order):
@@ -135,6 +137,9 @@ class Flow:
             item = self.item(*node)
             try:
                 require(self.parents[node] <= self.valid, "Upstream result needs review")
+                if step in PASS:
+                    require(item.get("outcome") == PASS[step] and item.get("findingCount") == 0,
+                            f"Missing explicit {PASS[step]} verdict. Reopen {step} for a fresh review.")
                 for key in self.outputs.get(node, ()):
                     output = item.get("artifacts", {}).get(key)
                     require(output, f"Missing reviewed output {key}")
@@ -158,6 +163,8 @@ class Flow:
         stage = self.current(repo)
         item = self.item(repo, stage)
         state = {"stage": stage, "ready": False}
+        if repo in self.run.get("reviews", {}):
+            state["lastReviews"] = self.run["reviews"][repo]
         if item:
             state["result"] = item
         if not stage:
@@ -222,10 +229,54 @@ class Flow:
                     self.run["results"].get(step, {}).pop(repo, None)
         return sorted(map(label, affected))
 
+    def review(self, repo, stage, item, reply):
+        """Only a fresh, explicit zero-finding verdict releases downstream work."""
+        outcome, count = reply.get("outcome"), reply.get("findingCount")
+        require(type(count) is int and count >= 0, "Report a nonnegative integer findingCount")
+        expected = PASS[stage] if count == 0 else ("findings" if stage == "analyze" else "tasks_appended")
+        require(outcome == expected, f"Expected explicit {expected} for {count} findings")
+        original = self.files[repo]
+        data = file_data(self.roots[repo], original["path"])
+        before = item.get("reviewInput")
+        require(before, "Missing review baseline. Reconcile the turn and request a fresh review.")
+        require(hashlib.sha256(data[:before["size"]]).hexdigest() == before["hash"],
+                "Existing task content changed during review")
+        reviews = self.run.setdefault("reviews", {}).setdefault(repo, {})
+        result = {"round": reviews.get(stage, {}).get("round", 0) + 1,
+                  "outcome": outcome, "findingCount": count,
+                  "turnId": reply["turnId"], "evidence": reply["evidence"]}
+        reviews[stage] = result
+        if outcome != "tasks_appended":
+            require(len(data) == before["size"], "Expected tasks.md unchanged for this verdict")
+        if count == 0:
+            require("repairStage" not in reply, "A passing verdict cannot request repairs")
+            item.update(outcome=outcome, findingCount=0)
+            return
+        if stage == "analyze":
+            owner = reply.get("repairStage")
+            require(owner in CORE[:CORE.index("analyze")], "Identify the earliest stage needing a correction")
+            result.update(repairStage=owner, taskFile=original["path"], taskHash=original["hash"])
+        else:
+            owner = "implement"
+            now, checked, _ = task_list(self.roots[repo], original["path"])
+            added = now["ids"][len(original["ids"]):]
+            require(len(added) == count and not checked.intersection(added),
+                    "Expected one new unchecked task per reported finding")
+            self.item(repo, "tasks")["file"] = now
+            result.update(repairStage=owner, addedTasks=added)
+        # Reopen the owner and downstream consumers, keeping already verified
+        # task IDs when Converge appends work. No implicit second skill call.
+        item["status"] = "reviewed"
+        self.invalidated = self.invalidate({(repo, owner)})
+
     def accept(self, repo, stage, item, reply):
         """Validate actual files only after the Coordinator has reviewed the matching turn."""
         self.check_assignment(repo, stage, item.get("tasks", []))
         root = self.roots[repo]
+        if stage in PASS:
+            self.review(repo, stage, item, reply)
+            if self.invalidated:
+                return "rework"
         artifacts = reply.get("artifacts", {})
         require(isinstance(artifacts, dict) and set(artifacts) == self.outputs.get((repo, stage), set()),
                 "Supply the exact required artifact names and repo-relative paths")
@@ -234,6 +285,10 @@ class Flow:
                                  for key, name in artifacts.items()}
         if stage == "tasks":
             item["file"] = task_list(root, reply.get("taskFile"))[0]
+            prior = self.run.get("reviews", {}).get(repo, {}).get("analyze", {})
+            if prior.get("repairStage") == "tasks":
+                require(item["file"]["path"] == prior["taskFile"] and item["file"]["hash"] != prior["taskHash"],
+                        "Correct the existing task definitions before requesting another analysis")
         if stage == "implement":
             assigned = set(item["tasks"])
             checked = self.checked[repo]
@@ -245,14 +300,4 @@ class Flow:
             completed.update(dict.fromkeys(item["tasks"], {"turnId": reply["turnId"], "evidence": reply["evidence"]}))
             if set(completed) != set(self.files[repo]["ids"]):
                 return "partial"
-        if stage == "converge":
-            original = self.files[repo]
-            now, checked, _ = task_list(root, original["path"])
-            if now != original:
-                added = set(now["ids"]) - set(original["ids"])
-                require(added and not added & checked, "Expected only new unchecked convergence tasks")
-                self.item(repo, "tasks")["file"] = now
-                item["status"] = "reviewed"
-                self.invalidate({(repo, "implement")})
-                return "rework"
         return "done"

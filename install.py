@@ -17,12 +17,19 @@ sys.path.insert(0, str(SOURCE / SKILLS / "coordinator/scripts"))
 from chat_setup import CORE, EXTENSIONS, PRODUCT, session
 from workspace import CONFIG, read_config, require as check, validate_workspace
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 LOCAL = ("product-interview", "coordinator", "coordinator-constitution", "cordinator-constituation")
 METADATA = {Path(".specify/extensions.yml"), Path(".specify/extensions/.registry")}
 # Allow upgrades of exact distributed files only, keeping local edits intact.
 PREVIOUS = {
+    SKILLS / "coordinator/scripts/dependencies.py": {
+        "25a43db8a4186286b9bfc99dac3d663283f31500b9b52c22586ea034714d18c0",
+    },
+    SKILLS / "coordinator/scripts/dispatch.py": {
+        "d30d8607391085d0e37b678604c00507d087842ff002c4b470f2dd83ffb0ef35",
+    },
     SKILLS / "coordinator/SKILL.md": {
+        "695a01c50134de3a69bde9bf73868015b61bcb791e287d121081c876a2a79d24",
         "3ec803e91e1444ce9e9b99ff163f65e75613509d75035628a274c6d41c80af46",
         "de70eaca8ebe08a172de344e4874ee92b5ce95b24943827864626733da80f1fa",
         "a4ca71de4c6bdf8dcb45d96f10e3c281046a950e10406d85f58326ec3f7a0716",
@@ -32,10 +39,12 @@ PREVIOUS = {
         "caca342f093b5c650d5779c9b9f33b08a55f6bc2fc020a556ef77fd16f929b46",
     },
     SKILLS / "coordinator/references/chats.md": {
+        "37e389415c6bc6d29745c47587d8ea7a51e3e67a177b954bfdbd993fee2ebec9",
         "57683d22db47d748c9814267f45e045189c7b5a0eeda2d416338517e8ae46188",
         "e81c54ed9cde8b00313e35504092c13b6334e02d604c082375cf1d14b98ed027",
     },
     SKILLS / "coordinator/references/delivery.md": {
+        "d65dab7b620e3d5190fe3344f891497d2228227c1660335fbfd3f06a4bcc6fac",
         "0bd949d35471055b242c98909f9d914c5685dc4a9eb604a07076c6250134afc9",
         "a54aa238bb671a141a12970dda139316e82f8a78b7dd0f0129dd4145b6192e89",
         "9c035027c15d4ee370b13f6a24e803535345778533a112ee2e1bd06fdad9e49f",
